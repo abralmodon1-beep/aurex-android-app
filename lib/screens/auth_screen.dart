@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
@@ -18,7 +19,26 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _loading = false;
 
-  Future<void> _submit() async {
+  Future<void> _ensureDeviceBound(String? email) async {
+    final profile = await ApiClient.fetchUserProfile();
+    if (profile == null) {
+      final fp = await SecurityService.getDeviceFingerprint();
+      final pubKey = await SecurityService.getOrCreatePublicKeySpki();
+      await ApiClient.postSigned(
+        '/v1/auth/device-bind',
+        {
+          'email': email,
+          'device_fingerprint': fp,
+          'hardware_pub_key': pubKey,
+          'referred_by': _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
+          'turnstile_token': 'app_native_verified',
+        },
+        requireSignature: false,
+      );
+    }
+  }
+
+  Future<void> _submitEmail() async {
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text.trim();
     if (email.isEmpty || pass.length < 6) {
@@ -34,24 +54,33 @@ class _AuthScreenState extends State<AuthScreen> {
       } else {
         await supabase.auth.signUp(email: email, password: pass);
       }
+      await _ensureDeviceBound(email);
+    } catch (e) {
+      _showMsg(e.toString().replaceAll('Exception: ', ''), isError: true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
-      // Check if device hardware key & profile are bound
-      final profile = await ApiClient.fetchUserProfile();
-      if (profile == null) {
-        final fp = await SecurityService.getDeviceFingerprint();
-        final pubKey = await SecurityService.getOrCreatePublicKeySpki();
-        await ApiClient.postSigned(
-          '/v1/auth/device-bind',
-          {
-            'email': email,
-            'device_fingerprint': fp,
-            'hardware_pub_key': pubKey,
-            'referred_by': _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-            'turnstile_token': 'app_native_verified',
-          },
-          requireSignature: false,
-        );
-      }
+  Future<void> _signInWithGoogle() async {
+    setState(() => _loading = true);
+    try {
+      // Paste your Google Web Client ID from Google Cloud Console
+      const webClientId = 'REPLACE_WITH_GOOGLE_WEB_CLIENT_ID';
+      final googleSignIn = GoogleSignIn(serverClientId: webClientId);
+      final googleUser = await googleSignIn.signIn();
+      if (googleUser == null) return;
+
+      final googleAuth = await googleUser.authentication;
+      final idToken = googleAuth.idToken;
+      if (idToken == null) throw Exception('Google ID Token missing');
+
+      final res = await Supabase.instance.client.auth.signInWithIdToken(
+        provider: OAuthProvider.google,
+        idToken: idToken,
+        accessToken: googleAuth.accessToken,
+      );
+      await _ensureDeviceBound(res.user?.email ?? googleUser.email);
     } catch (e) {
       _showMsg(e.toString().replaceAll('Exception: ', ''), isError: true);
     } finally {
@@ -92,7 +121,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppConfig.textSecondary, fontSize: 13),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -125,7 +154,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 20),
                         SizedBox(
                           width: double.infinity,
                           height: 48,
@@ -135,13 +164,30 @@ class _AuthScreenState extends State<AuthScreen> {
                               foregroundColor: AppConfig.bgNavy,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                             ),
-                            onPressed: _loading ? null : _submit,
+                            onPressed: _loading ? null : _submitEmail,
                             child: _loading
                                 ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
                                 : Text(
                                     _isLogin ? 'Sign In Securely' : 'Create Vault Account',
                                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                                   ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        const Text('OR', style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: AppConfig.cardBorder),
+                              foregroundColor: AppConfig.textPrimary,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                            onPressed: _loading ? null : _signInWithGoogle,
+                            icon: const Icon(Icons.g_mobiledata, size: 28, color: AppConfig.royalGold),
+                            label: const Text('Continue with Google', style: TextStyle(fontWeight: FontWeight.w600)),
                           ),
                         ),
                       ],
