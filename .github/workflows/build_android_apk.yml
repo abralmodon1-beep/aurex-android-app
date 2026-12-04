@@ -29,8 +29,19 @@ jobs:
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
           rm -rf test
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
-          keytool -genkey -v -keystore android/app/aurex-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias aurex -storepass Aurex2026Key -keypass Aurex2026Key -dname "CN=Aurex, O=Aurex, C=SG"
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/aurex-key.jks
+          else
+            keytool -genkey -v -keystore android/app/aurex-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias aurex -storepass Aurex2026Key -keypass Aurex2026Key -dname "CN=Aurex, O=Aurex, C=SG"
+          fi
           keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
+          cat << 'EOF' > android/key.properties
+          storePassword=Aurex2026Key
+          keyPassword=Aurex2026Key
+          keyAlias=aurex
+          storeFile=aurex-key.jks
+          EOF
+          base64 -w 0 android/app/aurex-key.jks > android/app/keystore_base64.txt
 
       - name: Build Release APK
         run: |
@@ -45,3 +56,4 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-release.apk.sha256
+            android/app/keystore_base64.txt
