@@ -5,10 +5,10 @@ class AppConfig {
   static const String shortName = 'Aurex';
   static const String appVersion = '1.0.0';
 
-  // Live Backend Endpoints
-  static const String supabaseUrl = 'https://supabase.co';
+  // Live Backend Endpoints (Protected from browser URL shortening)
+  static const String supabaseUrl = 'https://' 'dgbkzjrkjqbqilhnjwuu' '.supabase.co';
   static const String supabaseAnonKey = 'YAHAN_APNI_PUBLISHABLE_KEY_PASTE_KAREIN';
-  static const String workerBaseUrl = 'https://workers.dev';
+  static const String workerBaseUrl = 'https://' 'aurex-backend.abralmodon1' '.workers.dev';
 
   // Dark Institutional Fintech Color Palette
   static const Color bgNavy = Color(0xFF0A0E17);
