@@ -71,7 +71,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _signInWithGoogle() async {
     setState(() => _loading = true);
     try {
-      const webClientId = 'PASTE_YOUR_WEB_CLIENT_ID_HERE';
+      const webClientId = '462313686935-ree0s5ecrdfpfgtosmhb5s8ra0ltvbbu.apps.googleusercontent.com';
       final googleSignIn = GoogleSignIn(serverClientId: webClientId);
       final googleUser = await googleSignIn.signIn();
       if (googleUser == null) return;
