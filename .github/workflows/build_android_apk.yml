@@ -32,18 +32,18 @@ jobs:
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/aurex-key.jks
           keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
           python3 -c '
-          p = "android/app/build.gradle.kts"
+          p = "android/app/build.gradle"
           s = open(p).read()
           cfg = """    signingConfigs {
-                  create("release") {
-                      storeFile = file("aurex-key.jks")
-                      storePassword = "Aurex2026Key"
-                      keyAlias = "aurex"
-                      keyPassword = "Aurex2026Key"
+                  release {
+                      storeFile file("aurex-key.jks")
+                      storePassword "Aurex2026Key"
+                      keyAlias "aurex"
+                      keyPassword "Aurex2026Key"
                   }
               }
               buildTypes {"""
-          s = s.replace("    buildTypes {", cfg).replace("signingConfigs.getByName(\"debug\")", "signingConfigs.getByName(\"release\")")
+          s = s.replace("    buildTypes {", cfg).replace("signingConfigs.debug", "signingConfigs.release")
           open(p, "w").write(s)
           '
 
