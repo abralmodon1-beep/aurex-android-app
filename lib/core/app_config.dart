@@ -5,9 +5,9 @@ class AppConfig {
   static const String shortName = 'Aurex';
   static const String appVersion = '1.0.0';
 
-  // Live Backend Endpoints (Replace Publishable Key from your saved file)
+  // Live Backend Endpoints
   static const String supabaseUrl = 'https://supabase.co';
-  static const String supabaseAnonKey = 'REPLACE_WITH_YOUR_SUPABASE_PUBLISHABLE_KEY';
+  static const String supabaseAnonKey = 'YAHAN_APNI_PUBLISHABLE_KEY_PASTE_KAREIN';
   static const String workerBaseUrl = 'https://workers.dev';
 
   // Dark Institutional Fintech Color Palette
