@@ -30,12 +30,7 @@ jobs:
           rm -rf test
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
           keytool -genkey -v -keystore android/app/aurex-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias aurex -storepass Aurex2026Key -keypass Aurex2026Key -dname "CN=Aurex, O=Aurex, C=SG"
-          cat << 'EOF' > android/key.properties
-          storePassword=Aurex2026Key
-          keyPassword=Aurex2026Key
-          keyAlias=aurex
-          storeFile=aurex-key.jks
-          EOF
+          keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
 
       - name: Build Release APK
         run: |
