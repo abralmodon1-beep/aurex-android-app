@@ -24,13 +24,20 @@ jobs:
           flutter-version: '3.27.1'
           channel: 'stable'
 
-      - name: Generate Android Wrapper & Remove Default Test
+      - name: Generate Android Wrapper & Permanent Signing Key
         run: |
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
           rm -rf test
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
+          keytool -genkey -v -keystore android/app/aurex-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias aurex -storepass Aurex2026Key -keypass Aurex2026Key -dname "CN=Aurex, O=Aurex, C=SG"
+          cat << 'EOF' > android/key.properties
+          storePassword=Aurex2026Key
+          keyPassword=Aurex2026Key
+          keyAlias=aurex
+          storeFile=aurex-key.jks
+          EOF
 
-      - name: Build Signed Release APK
+      - name: Build Release APK
         run: |
           flutter pub get
           flutter build apk --release --target-platform android-arm64
