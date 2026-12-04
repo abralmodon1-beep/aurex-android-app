@@ -1,0 +1,50 @@
+import 'package:flutter/material.dart';
+import '../core/app_config.dart';
+import 'home_tab.dart';
+import 'plans_tab.dart';
+import 'team_tab.dart';
+import 'settings_tab.dart';
+
+class MainShell extends StatefulWidget {
+  const MainShell({super.key});
+
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> {
+  int _index = 0;
+
+  final List<Widget> _tabs = const [
+    HomeTab(),
+    PlansTab(),
+    TeamTab(),
+    SettingsTab(),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(child: _tabs[_index]),
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppConfig.cardBorder, width: 1)),
+        ),
+        child: BottomNavigationBar(
+          currentIndex: _index,
+          onTap: (i) => setState(() => _index = i),
+          backgroundColor: AppConfig.cardDark,
+          type: BottomNavigationBarType.fixed,
+          selectedItemColor: AppConfig.emeraldMint,
+          unselectedItemColor: AppConfig.textSecondary,
+          items: const [
+            BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Home'),
+            BottomNavigationBarItem(icon: Icon(Icons.layers_outlined), label: 'Plans'),
+            BottomNavigationBarItem(icon: Icon(Icons.groups_outlined), label: 'Team'),
+            BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: 'Settings'),
+          ],
+        ),
+      ),
+    );
+  }
+}
