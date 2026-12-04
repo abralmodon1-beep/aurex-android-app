@@ -7,7 +7,7 @@ class AppConfig {
 
   // Live Backend Endpoints (Protected from browser URL shortening)
   static const String supabaseUrl = 'https://' 'dgbkzjrkjqbqilhnjwuu' '.supabase.co';
-  static const String supabaseAnonKey = 'YAHAN_APNI_PUBLISHABLE_KEY_PASTE_KAREIN';
+  static const String supabaseAnonKey = 'sb_publishable_ly55MDkEADXrbKWDWwrj5g_VM86vBVq';
   static const String workerBaseUrl = 'https://' 'aurex-backend.abralmodon1' '.workers.dev';
 
   // Dark Institutional Fintech Color Palette
