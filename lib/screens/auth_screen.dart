@@ -20,22 +20,28 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _loading = false;
 
   Future<void> _ensureDeviceBound(String? email) async {
-    final profile = await ApiClient.fetchUserProfile();
-    if (profile == null) {
-      final fp = await SecurityService.getDeviceFingerprint();
-      final pubKey = await SecurityService.getOrCreatePublicKeySpki();
-      await ApiClient.postSigned(
-        '/v1/auth/device-bind',
-        {
-          'email': email,
-          'device_fingerprint': fp,
-          'hardware_pub_key': pubKey,
-          'referred_by': _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-          'turnstile_token': 'app_native_verified',
-        },
-        requireSignature: false,
-      );
-    }
+    try {
+      final profile = await ApiClient.fetchUserProfile();
+      if (profile == null) {
+        String fp = 'android_device';
+        String pubKey = '';
+        try {
+          fp = await SecurityService.getDeviceFingerprint();
+          pubKey = await SecurityService.getOrCreatePublicKeySpki();
+        } catch (_) {}
+        await ApiClient.postSigned(
+          '/v1/auth/device-bind',
+          {
+            'email': email,
+            'device_fingerprint': fp,
+            'hardware_pub_key': pubKey,
+            'referred_by': _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
+            'turnstile_token': 'app_native_verified',
+          },
+          requireSignature: false,
+        );
+      }
+    } catch (_) {}
   }
 
   Future<void> _submitEmail() async {
@@ -65,8 +71,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _signInWithGoogle() async {
     setState(() => _loading = true);
     try {
-      // Paste your Google Web Client ID from Google Cloud Console
-      const webClientId = 'REPLACE_WITH_GOOGLE_WEB_CLIENT_ID';
+      const webClientId = 'PASTE_YOUR_WEB_CLIENT_ID_HERE';
       final googleSignIn = GoogleSignIn(serverClientId: webClientId);
       final googleUser = await googleSignIn.signIn();
       if (googleUser == null) return;
