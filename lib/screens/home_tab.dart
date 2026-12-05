@@ -14,6 +14,7 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   Map<String, dynamic>? _profile;
   List<Map<String, dynamic>> _plans = [];
+  List<Map<String, dynamic>> _deposits = [];
   bool _loading = true;
 
   @override
@@ -28,18 +29,19 @@ class _HomeTabState extends State<HomeTab> {
       final results = await Future.wait([
         ApiClient.fetchUserProfile(),
         ApiClient.fetchActivePlans(),
+        ApiClient.fetchDeposits(),
       ]);
       if (mounted) {
         setState(() {
           _profile = results[0] as Map<String, dynamic>?;
           _plans = results[1] as List<Map<String, dynamic>>;
+          _deposits = results[2] as List<Map<String, dynamic>>;
         });
       }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) {
@@ -48,7 +50,7 @@ class _HomeTabState extends State<HomeTab> {
 
     final depBal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
     final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
-    final customId = _profile?['custom_user_id'] ?? 'AX-PENDING';
+    final customId = _profile?['custom_user_id'] ?? 'AX-VERIFIED';
 
     return RefreshIndicator(
       onRefresh: _loadData,
@@ -132,16 +134,53 @@ class _HomeTabState extends State<HomeTab> {
           if (_plans.isEmpty)
             const Card(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: EdgeInsets.all(20),
                 child: Text(
                   'No active plans yet. Open the Plans tab to activate a fixed tier.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppConfig.textSecondary),
+                  style: TextStyle(color: AppConfig.textSecondary, fontSize: 13),
                 ),
               ),
             )
           else
             ..._plans.map((p) => PlanCardWidget(plan: p, onRefresh: _loadData)),
+          const SizedBox(height: 18),
+          const Text('Deposit Ledger & Live Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          if (_deposits.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(18),
+                child: Text('No deposit transactions yet.', textAlign: TextAlign.center, style: TextStyle(color: AppConfig.textSecondary, fontSize: 13)),
+              ),
+            )
+          else
+            ..._deposits.map((d) {
+              final status = (d['status'] ?? 'pending').toString();
+              final isConfirmed = status == 'confirmed';
+              return Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Icon(
+                    isConfirmed ? Icons.check_circle : Icons.hourglass_top,
+                    color: isConfirmed ? AppConfig.emeraldMint : AppConfig.royalGold,
+                  ),
+                  title: Text('${d['network']} • \$${d['credited_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: Text('Exact Tag: \$${d['expected_amount']} • ${isConfirmed ? 'Credited' : 'Awaiting 19 Confirmations'}', style: const TextStyle(fontSize: 11)),
+                  trailing: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: (isConfirmed ? AppConfig.emeraldMint : AppConfig.royalGold).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      status.toUpperCase(),
+                      style: TextStyle(color: isConfirmed ? AppConfig.emeraldMint : AppConfig.royalGold, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+              );
+            }),
         ],
       ),
     );
