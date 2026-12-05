@@ -33,6 +33,7 @@ jobs:
           rm -rf test
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
           sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>|g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/aurex-key.jks
           keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
           python3 -c '
