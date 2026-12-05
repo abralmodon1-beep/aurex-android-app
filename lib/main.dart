@@ -40,6 +40,10 @@ class AurexApp extends StatelessWidget {
           bodyColor: AppConfig.textPrimary,
           displayColor: AppConfig.textPrimary,
         ),
+        snackBarTheme: const SnackBarThemeData(
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
+        ),
         cardTheme: CardThemeData(
           color: AppConfig.cardDark,
           shape: RoundedRectangleBorder(
