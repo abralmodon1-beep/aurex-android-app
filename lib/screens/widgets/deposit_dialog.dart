@@ -60,34 +60,28 @@ class _DepositDialogState extends State<DepositDialog> {
     }
   }
 
-  Future<void> _checkPaymentNow() async {
+    Future<void> _checkPaymentNow() async {
     setState(() {
       _busy = true;
       _statusError = false;
-      _statusMessage = 'Scanning blockchain for 19 confirmations...';
+      _statusMessage = 'Logging payment & scanning blockchain...';
     });
     try {
       final res = await ApiClient.postSigned('/deposit/sync', {});
       final credited = (res['credited'] ?? 0) as int;
-      if (credited > 0) {
-        if (mounted) {
-          Navigator.pop(context);
-          widget.onSuccess();
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Deposit Confirmed & Credited to Wallet!'),
-              backgroundColor: AppConfig.emeraldMint,
+      if (mounted) {
+        Navigator.pop(context);
+        widget.onSuccess();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              credited > 0
+                  ? 'Deposit Confirmed & Credited to Wallet!'
+                  : 'Payment logged! Scanning for 19 confirmations (track in History).',
             ),
-          );
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _statusError = false;
-            _statusMessage = 'Payment logged! Waiting for 19 on-chain confirmations (1–2 mins). Close & track status in Deposit Ledger below.';
-          });
-          widget.onSuccess();
-        }
+            backgroundColor: AppConfig.emeraldMint,
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -100,6 +94,7 @@ class _DepositDialogState extends State<DepositDialog> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
   @override
   Widget build(BuildContext context) {
     final walletAddr = (_intent?['wallet_address'] ?? '').toString();
