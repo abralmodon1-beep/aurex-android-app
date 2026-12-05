@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -69,19 +70,17 @@ class LuxurySplashScreen extends StatefulWidget {
   State<LuxurySplashScreen> createState() => _LuxurySplashScreenState();
 }
 
-class _LuxurySplashScreenState extends State<LuxurySplashScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<double> _scale;
-  late final Animation<double> _fade;
+class _LuxurySplashScreenState extends State<LuxurySplashScreen> with TickerProviderStateMixin {
+  late final AnimationController _spinCtrl;
+  late final AnimationController _pulseCtrl;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600))..forward();
-    _scale = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack);
-    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeIn);
+    _spinCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 5))..repeat();
+    _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat(reverse: true);
 
-    Timer(const Duration(milliseconds: 2400), () {
+    Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       Navigator.pushReplacement(
         context,
@@ -92,65 +91,100 @@ class _LuxurySplashScreenState extends State<LuxurySplashScreen> with SingleTick
 
   @override
   void dispose() {
-    _ctrl.dispose();
+    _spinCtrl.dispose();
+    _pulseCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.center,
-            radius: 1.1,
-            colors: [Color(0xFF16243B), Color(0xFF0A0E17)],
-          ),
-        ),
-        child: Center(
-          child: FadeTransition(
-            opacity: _fade,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(colors: [Color(0xFF1B2B44), Color(0xFF0E1524)]),
-                      border: Border.all(color: AppConfig.royalGold, width: 2),
-                      boxShadow: [
-                        BoxShadow(color: AppConfig.royalGold.withOpacity(0.28), blurRadius: 28, spreadRadius: 4),
-                      ],
-                    ),
-                    child: const Icon(Icons.account_balance, size: 58, color: AppConfig.royalGold),
-                  ),
-                  const SizedBox(height: 22),
-                  const Text(
-                    'AUREX',
-                    style: TextStyle(fontSize: 34, fontWeight: FontWeight.bold, letterSpacing: 6, color: Colors.white),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'INSTITUTIONAL PRIVATE WEALTH',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 2.5, color: AppConfig.royalGold),
-                  ),
-                  const SizedBox(height: 36),
-                  const SizedBox(
-                    width: 120,
-                    child: LinearProgressIndicator(
-                      minHeight: 3,
-                      backgroundColor: AppConfig.cardBorder,
-                      color: AppConfig.emeraldMint,
-                    ),
-                  ),
-                ],
+      body: AnimatedBuilder(
+        animation: Listenable.merge([_spinCtrl, _pulseCtrl]),
+        builder: (context, _) {
+          final angle = _spinCtrl.value * 2 * math.pi;
+          final glow = 0.25 + (_pulseCtrl.value * 0.35);
+
+          return Container(
+            width: double.infinity,
+            height: double.infinity,
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(math.cos(angle) * 0.2, math.sin(angle) * 0.2),
+                radius: 1.25,
+                colors: const [Color(0xFF1E2D4A), Color(0xFF0E1524), Color(0xFF070A12)],
               ),
             ),
-          ),
-        ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Transform.rotate(
+                  angle: angle,
+                  child: Container(
+                    width: 240,
+                    height: 240,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppConfig.royalGold.withOpacity(0.28), width: 1.5),
+                    ),
+                  ),
+                ),
+                Transform.rotate(
+                  angle: -angle * 1.5,
+                  child: Container(
+                    width: 185,
+                    height: 185,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.32), width: 1.5),
+                    ),
+                  ),
+                ),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(colors: [Color(0xFF233454), Color(0xFF0E1626)]),
+                        border: Border.all(color: AppConfig.royalGold, width: 2.2),
+                        boxShadow: [
+                          BoxShadow(color: AppConfig.royalGold.withOpacity(glow), blurRadius: 34, spreadRadius: 6),
+                        ],
+                      ),
+                      child: const Icon(Icons.account_balance, size: 54, color: AppConfig.royalGold),
+                    ),
+                    const SizedBox(height: 28),
+                    const Text(
+                      'AUREX INSTITUTIONAL',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold, letterSpacing: 4, color: Colors.white),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'SOVEREIGN PRIVATE WEALTH & VAULTS',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 2.2, color: AppConfig.royalGold),
+                    ),
+                    const SizedBox(height: 36),
+                    SizedBox(
+                      width: 170,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: LinearProgressIndicator(
+                          value: _spinCtrl.value,
+                          minHeight: 4,
+                          backgroundColor: AppConfig.cardBorder,
+                          color: AppConfig.emeraldMint,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
