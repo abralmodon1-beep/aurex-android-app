@@ -54,9 +54,20 @@ class ApiClient {
   }
 
   static Future<Map<String, dynamic>?> fetchUserProfile() async {
-    final uid = _supabase.auth.currentUser?.id;
-    if (uid == null) return null;
-    return await _supabase.from('users').select().eq('id', uid).maybeSingle();
+    final user = _supabase.auth.currentUser;
+    if (user == null) return null;
+    var res = await _supabase.from('users').select().eq('id', user.id).maybeSingle();
+    if (res == null) {
+      final cid = 'AX-${user.id.replaceAll('-', '').substring(0, 6).toUpperCase()}';
+      await _supabase.from('users').upsert({
+        'id': user.id,
+        'custom_user_id': cid,
+        'email': user.email,
+        'device_fingerprint': 'aurex_android',
+      });
+      res = await _supabase.from('users').select().eq('id', user.id).maybeSingle();
+    }
+    return res;
   }
 
   static Future<Map<String, dynamic>> fetchMasterWallets() async {
