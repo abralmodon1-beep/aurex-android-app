@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../core/app_config.dart';
 import '../../services/api_client.dart';
 
@@ -30,11 +31,28 @@ class _DepositDialogState extends State<DepositDialog> {
   Future<void> _generateIntent() async {
     setState(() => _busy = true);
     try {
-      final res = await ApiClient.postSigned('/v1/deposit/intent', {
+      final wallets = await ApiClient.fetchMasterWallets();
+      final walletAddr = (_network == 'TRC20' ? wallets['trc20'] : wallets['bep20'] ?? '').toString().trim();
+      if (walletAddr.isEmpty) {
+        throw Exception('$_network deposit wallet is currently being updated by Admin.');
+      }
+
+      final res = await ApiClient.postSigned('/deposit/intent', {
         'network': _network,
         'amount': _tier,
       });
-      if (mounted) setState(() => _intent = res);
+
+      final dep = Map<String, dynamic>.from(res['deposit'] ?? res);
+      if (mounted) {
+        setState(() {
+          _intent = {
+            'exact_payable_amount': dep['expected_amount'] ?? _tier,
+            'credited_principal': dep['credited_amount'] ?? _tier,
+            'network': _network,
+            'wallet_address': walletAddr,
+          };
+        });
+      }
     } catch (e) {
       _toast(e.toString().replaceAll('Exception: ', ''), isError: true);
     } finally {
@@ -45,11 +63,16 @@ class _DepositDialogState extends State<DepositDialog> {
   Future<void> _checkPaymentNow() async {
     setState(() => _busy = true);
     try {
-      final res = await ApiClient.postSigned('/v1/deposit/check-now', {});
-      _toast(res['message'] ?? 'Checking blockchain...');
-      if (res['matched'] == true && mounted) {
-        Navigator.pop(context);
-        widget.onSuccess();
+      final res = await ApiClient.postSigned('/deposit/sync', {});
+      final credited = (res['credited'] ?? 0) as int;
+      if (credited > 0) {
+        _toast('Deposit Confirmed & Credited!');
+        if (mounted) {
+          Navigator.pop(context);
+          widget.onSuccess();
+        }
+      } else {
+        _toast('Scanning blockchain... Wait 1–2 mins for 19 confirmations & tap again.');
       }
     } catch (e) {
       _toast(e.toString().replaceAll('Exception: ', ''), isError: true);
@@ -60,9 +83,11 @@ class _DepositDialogState extends State<DepositDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final walletAddr = (_intent?['wallet_address'] ?? '').toString();
+
     return AlertDialog(
       backgroundColor: AppConfig.cardDark,
-      title: const Text('Deposit USDT (Zero-TXID Auto)'),
+      title: const Text('Deposit USDT (Auto QR & Scan)'),
       content: SingleChildScrollView(
         child: _intent == null
             ? Column(
@@ -126,22 +151,31 @@ class _DepositDialogState extends State<DepositDialog> {
                       },
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
+                  if (walletAddr.isNotEmpty)
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                        child: QrImageView(data: walletAddr, size: 150),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
                   ListTile(
                     tileColor: AppConfig.bgNavy,
                     title: const Text('Master Deposit Wallet', style: TextStyle(fontSize: 12, color: AppConfig.textSecondary)),
-                    subtitle: Text('${_intent!['wallet_address']}', style: const TextStyle(fontSize: 12)),
+                    subtitle: Text(walletAddr, style: const TextStyle(fontSize: 12)),
                     trailing: IconButton(
                       icon: const Icon(Icons.copy, color: AppConfig.royalGold),
                       onPressed: () {
-                        Clipboard.setData(ClipboardData(text: '${_intent!['wallet_address']}'));
+                        Clipboard.setData(ClipboardData(text: walletAddr));
                         _toast('Wallet address copied!');
                       },
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   const Text(
-                    'No need to type TXID! After sending, tap "I Have Sent Payment" below.',
+                    'Scan QR or copy wallet. After sending, tap "I Have Sent Payment" below.',
                     style: TextStyle(fontSize: 12, color: AppConfig.textSecondary),
                   ),
                 ],
