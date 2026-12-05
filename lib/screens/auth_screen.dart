@@ -1,9 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
-import '../services/security_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -19,48 +20,38 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isLogin = true;
   bool _loading = false;
 
-  Future<void> _ensureDeviceBound(String? email) async {
-    try {
-      final profile = await ApiClient.fetchUserProfile();
-      if (profile == null) {
-        String fp = 'android_device';
-        String pubKey = '';
-        try {
-          fp = await SecurityService.getDeviceFingerprint();
-          pubKey = await SecurityService.getOrCreatePublicKeySpki();
-        } catch (_) {}
-        await ApiClient.postSigned(
-          '/v1/auth/device-bind',
-          {
-            'email': email,
-            'device_fingerprint': fp,
-            'hardware_pub_key': pubKey,
-            'referred_by': _refCtrl.text.trim().isEmpty ? null : _refCtrl.text.trim(),
-            'turnstile_token': 'app_native_verified',
-          },
-          requireSignature: false,
-        );
-      }
-    } catch (_) {}
-  }
-
   Future<void> _submitEmail() async {
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text.trim();
-    if (email.isEmpty || pass.length < 6) {
-      _showMsg('Enter valid email and password (min 6 chars)', isError: true);
+    if (email.isEmpty || !email.contains('@') || pass.length < 6) {
+      _showMsg('Enter a valid email and password (minimum 6 characters).', isError: true);
       return;
     }
 
     setState(() => _loading = true);
     try {
       final supabase = Supabase.instance.client;
-      if (_isLogin) {
-        await supabase.auth.signInWithPassword(email: email, password: pass);
-      } else {
-        await supabase.auth.signUp(email: email, password: pass);
+      if (!_isLogin) {
+        final regRes = await http.post(
+          Uri.parse('${AppConfig.workerBaseUrl}/auth/register'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': email,
+            'password': pass,
+            if (_refCtrl.text.trim().isNotEmpty) 'referred_by': _refCtrl.text.trim(),
+          }),
+        );
+        final decoded = jsonDecode(regRes.body);
+        if (regRes.statusCode >= 400 || decoded['ok'] == false) {
+          throw Exception(decoded['error'] ?? 'Signup failed');
+        }
       }
-      await _ensureDeviceBound(email);
+
+      await supabase.auth.signInWithPassword(email: email, password: pass);
+      await ApiClient.fetchUserProfile();
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       _showMsg(e.toString().replaceAll('Exception: ', ''), isError: true);
     } finally {
@@ -78,14 +69,17 @@ class _AuthScreenState extends State<AuthScreen> {
 
       final googleAuth = await googleUser.authentication;
       final idToken = googleAuth.idToken;
-      if (idToken == null) throw Exception('Google ID Token missing');
+      if (idToken == null) throw Exception('Google Sign-In token unavailable.');
 
-      final res = await Supabase.instance.client.auth.signInWithIdToken(
+      await Supabase.instance.client.auth.signInWithIdToken(
         provider: OAuthProvider.google,
         idToken: idToken,
         accessToken: googleAuth.accessToken,
       );
-      await _ensureDeviceBound(res.user?.email ?? googleUser.email);
+      await ApiClient.fetchUserProfile();
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.pop(context, true);
+      }
     } catch (e) {
       _showMsg(e.toString().replaceAll('Exception: ', ''), isError: true);
     } finally {
@@ -106,6 +100,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -113,8 +108,8 @@ class _AuthScreenState extends State<AuthScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.shield_outlined, size: 56, color: AppConfig.emeraldMint),
-                const SizedBox(height: 16),
+                const Icon(Icons.account_balance, size: 54, color: AppConfig.royalGold),
+                const SizedBox(height: 14),
                 const Text(
                   AppConfig.appName,
                   textAlign: TextAlign.center,
@@ -122,11 +117,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Institutional Digital Asset Management',
+                  'Institutional Private Wealth & Yield Vaults',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppConfig.textSecondary, fontSize: 13),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -136,7 +131,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           controller: _emailCtrl,
                           keyboardType: TextInputType.emailAddress,
                           decoration: const InputDecoration(
-                            labelText: 'Institutional Email',
+                            labelText: 'Email Address',
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
                         ),
@@ -145,7 +140,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           controller: _passCtrl,
                           obscureText: true,
                           decoration: const InputDecoration(
-                            labelText: 'Master Password',
+                            labelText: 'Password (Min 6 Characters)',
                             prefixIcon: Icon(Icons.lock_outline),
                           ),
                         ),
@@ -162,12 +157,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 20),
                         SizedBox(
                           width: double.infinity,
-                          height: 48,
+                          height: 50,
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppConfig.emeraldMint,
                               foregroundColor: AppConfig.bgNavy,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: _loading ? null : _submitEmail,
                             child: _loading
@@ -188,23 +183,23 @@ class _AuthScreenState extends State<AuthScreen> {
                             style: OutlinedButton.styleFrom(
                               side: const BorderSide(color: AppConfig.cardBorder),
                               foregroundColor: AppConfig.textPrimary,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                             ),
                             onPressed: _loading ? null : _signInWithGoogle,
                             icon: const Icon(Icons.g_mobiledata, size: 28, color: AppConfig.royalGold),
                             label: const Text('Continue with Google', style: TextStyle(fontWeight: FontWeight.w600)),
                           ),
                         ),
+                        const SizedBox(height: 14),
+                        TextButton(
+                          onPressed: () => setState(() => _isLogin = !_isLogin),
+                          child: Text(
+                            _isLogin ? "Don't have an account? Create Vault Account" : 'Already have an account? Sign In',
+                            style: const TextStyle(color: AppConfig.emeraldMint, fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextButton(
-                  onPressed: () => setState(() => _isLogin = !_isLogin),
-                  child: Text(
-                    _isLogin ? 'New Investor? Register Institutional Account' : 'Already Registered? Sign In',
-                    style: const TextStyle(color: AppConfig.royalGold),
                   ),
                 ),
               ],
