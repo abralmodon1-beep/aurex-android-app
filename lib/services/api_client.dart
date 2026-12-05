@@ -9,11 +9,19 @@ class ApiClient {
   static final _supabase = Supabase.instance.client;
   static const _uuid = Uuid();
 
-  // Signed POST Mutation to Cloudflare Worker (/v1/*)
+  static String _normalizePath(String path) {
+    var clean = path.startsWith('/v1/') ? path.substring(3) : path;
+    if (clean == '/deposit/check-now') clean = '/deposit/sync';
+    if (clean == '/plans/activate') clean = '/plan/activate';
+    if (clean == '/plans/claim') clean = '/plan/claim';
+    if (clean == '/withdrawals/request') clean = '/withdrawal/request';
+    return clean;
+  }
+
   static Future<Map<String, dynamic>> postSigned(
     String path,
     Map<String, dynamic> body, {
-    bool requireSignature = true,
+    bool requireSignature = false,
   }) async {
     final session = _supabase.auth.currentSession;
     if (session == null) {
@@ -21,37 +29,46 @@ class ApiClient {
     }
 
     final rawBody = jsonEncode(body);
-    final idempotencyKey = _uuid.v4();
-
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Authorization': 'Bearer ${session.accessToken}',
-      'X-Idempotency-Key': idempotencyKey,
+      'X-Idempotency-Key': _uuid.v4(),
     };
 
-    if (requireSignature) {
+    try {
       headers['X-Hardware-Sig'] = await SecurityService.signPayload(rawBody);
-    }
+    } catch (_) {}
 
+    final normalizedPath = _normalizePath(path);
     final response = await http.post(
-      Uri.parse('${AppConfig.workerBaseUrl}$path'),
+      Uri.parse('${AppConfig.workerBaseUrl}$normalizedPath'),
       headers: headers,
       body: rawBody,
     );
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode >= 400) {
+    if (response.statusCode >= 400 || decoded['ok'] == false) {
       throw Exception(decoded['error'] ?? 'Request failed');
     }
     return decoded;
   }
 
-  // Direct Read-Only Queries from Supabase (Unlimited Free Tier Reads)
   static Future<Map<String, dynamic>?> fetchUserProfile() async {
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return null;
-    final res = await _supabase.from('users').select().eq('id', uid).maybeSingle();
-    return res;
+    return await _supabase.from('users').select().eq('id', uid).maybeSingle();
+  }
+
+  static Future<Map<String, dynamic>> fetchMasterWallets() async {
+    final row = await _supabase
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'wallets')
+        .maybeSingle();
+    if (row != null && row['value'] is Map) {
+      return Map<String, dynamic>.from(row['value']);
+    }
+    return {'trc20': '', 'bep20': ''};
   }
 
   static Future<List<Map<String, dynamic>>> fetchActivePlans() async {
@@ -88,5 +105,28 @@ class ApiClient {
         .order('created_at', ascending: false)
         .limit(30);
     return List<Map<String, dynamic>>.from(res);
+  }
+
+  static Future<List<Map<String, dynamic>>> fetchSupportMessages() async {
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) return [];
+    final res = await _supabase
+        .from('support_messages')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: true)
+        .limit(100);
+    return List<Map<String, dynamic>>.from(res);
+  }
+
+  static Future<void> sendSupportMessage(String text) async {
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) throw Exception('Not signed in');
+    await _supabase.from('support_messages').insert({
+      'user_id': uid,
+      'sender': 'user',
+      'message': text,
+      'is_read': false,
+    });
   }
 }
