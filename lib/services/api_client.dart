@@ -10,6 +10,20 @@ class ApiClient {
   static const _uuid = Uuid();
   static Map<String, dynamic>? _cachedBundle;
 
+  static bool get isLoggedIn => _supabase.auth.currentSession != null;
+
+  static String _cleanError(dynamic raw) {
+    final s = raw.toString();
+    final msgMatch = RegExp(r'"message"\s*:\s*"([^"]+)"').firstMatch(s);
+    if (msgMatch != null && msgMatch.group(1) != null) {
+      return msgMatch.group(1)!;
+    }
+    return s
+        .replaceAll('Exception:', '')
+        .replaceAll(RegExp(r'Supabase Error \(\d+\):'), '')
+        .trim();
+  }
+
   static String _normalizePath(String path) {
     var clean = path.startsWith('/v1/') ? path.substring(3) : path;
     if (clean == '/deposit/check-now') clean = '/deposit/sync';
@@ -26,7 +40,7 @@ class ApiClient {
   }) async {
     final session = _supabase.auth.currentSession;
     if (session == null) {
-      throw Exception('Session expired. Please sign in again.');
+      throw Exception('Please sign in to continue.');
     }
 
     final rawBody = jsonEncode(body);
@@ -49,7 +63,7 @@ class ApiClient {
 
     final decoded = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 400 || decoded['ok'] == false) {
-      throw Exception(decoded['error'] ?? 'Request failed');
+      throw Exception(_cleanError(decoded['error'] ?? 'Unable to complete request.'));
     }
     return decoded;
   }
@@ -138,7 +152,7 @@ class ApiClient {
 
   static Future<void> sendSupportMessage(String text) async {
     final uid = _supabase.auth.currentUser?.id;
-    if (uid == null) throw Exception('Not signed in');
+    if (uid == null) throw Exception('Please sign in to chat with live support.');
     await _supabase.from('support_messages').insert({
       'user_id': uid,
       'sender': 'user',
