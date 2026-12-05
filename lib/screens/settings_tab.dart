@@ -1,4 +1,7 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
@@ -12,6 +15,7 @@ class SettingsTab extends StatefulWidget {
 
 class _SettingsTabState extends State<SettingsTab> {
   Map<String, dynamic>? _profile;
+  bool _checkingUpdate = false;
 
   static const List<String> _tenRules = [
     '1. Principal-Only Profit: Daily returns & Hold Bonuses calculate strictly on original invested principal (no compounding).',
@@ -37,6 +41,42 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() => _profile = p);
   }
 
+  Future<void> _openUpdateCenter() async {
+    setState(() => _checkingUpdate = true);
+    try {
+      final row = await Supabase.instance.client
+          .from('system_settings')
+          .select('value')
+          .eq('key', 'app_release')
+          .maybeSingle();
+      final rel = (row != null && row['value'] is Map) ? Map<String, dynamic>.from(row['value']) : {};
+      final latestVer = (rel['latest_version'] ?? AppConfig.appVersion).toString();
+      final apkUrl = (rel['apk_url'] ?? '').toString().trim();
+      final notes = (rel['notes'] ?? 'Institutional Security, Live Chat & Vault Engine Upgrade.').toString();
+
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => AppUpdateScreen(
+            currentVersion: AppConfig.appVersion,
+            latestVersion: latestVer,
+            apkUrl: apkUrl,
+            notes: notes,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Update check error: $e'), backgroundColor: AppConfig.coralRed),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
   void _showRulesDialog() {
     showDialog(
       context: context,
@@ -56,7 +96,6 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final wallet = _profile?['usdt_address'] ?? 'Not Bound Yet';
@@ -77,8 +116,10 @@ class _SettingsTabState extends State<SettingsTab> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.system_update, color: AppConfig.royalGold),
-            title: const Text('App Updates (GitHub / SourceForge)'),
-            subtitle: const Text('Current Version: v${AppConfig.appVersion} (SHA-256 Verified)'),
+            title: const Text('Update App', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(_checkingUpdate ? 'Checking server...' : 'Installed: v${AppConfig.appVersion} • Tap to check & install'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: AppConfig.emeraldMint),
+            onTap: _checkingUpdate ? null : _openUpdateCenter,
           ),
         ),
         Card(
@@ -103,6 +144,160 @@ class _SettingsTabState extends State<SettingsTab> {
           label: const Text('Sign Out Securely', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
       ],
+    );
+  }
+}
+
+class AppUpdateScreen extends StatefulWidget {
+  final String currentVersion;
+  final String latestVersion;
+  final String apkUrl;
+  final String notes;
+
+  const AppUpdateScreen({
+    super.key,
+    required this.currentVersion,
+    required this.latestVersion,
+    required this.apkUrl,
+    required this.notes,
+  });
+
+  @override
+  State<AppUpdateScreen> createState() => _AppUpdateScreenState();
+}
+
+class _AppUpdateScreenState extends State<AppUpdateScreen> {
+  bool _downloading = false;
+  double _progress = 0.0;
+  String _status = 'Ready to check & install latest release';
+
+  Future<void> _downloadAndInstall() async {
+    if (widget.apkUrl.isEmpty) {
+      setState(() => _status = 'Admin has not published a direct APK link yet.');
+      return;
+    }
+
+    setState(() {
+      _downloading = true;
+      _progress = 0.0;
+      _status = 'Connecting to Aurex Release Server...';
+    });
+
+    try {
+      final dir = await getTemporaryDirectory();
+      final savePath = '${dir.path}/aurex_update_${widget.latestVersion}.apk';
+
+      await Dio().download(
+        widget.apkUrl,
+        savePath,
+        onReceiveProgress: (received, total) {
+          if (total > 0 && mounted) {
+            setState(() {
+              _progress = received / total;
+              final pct = (_progress * 100).toStringAsFixed(0);
+              _status = 'Downloading Update... $pct%';
+            });
+          }
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          _progress = 1.0;
+          _status = 'Download 100% Complete! Launching Auto-Installer...';
+        });
+      }
+
+      await OpenFilex.open(savePath);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _status = 'Download error: $e');
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pctText = '${(_progress * 100).toStringAsFixed(0)}%';
+    final hasNew = widget.latestVersion != widget.currentVersion && widget.apkUrl.isNotEmpty;
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppConfig.cardDark,
+        title: const Text('Aurex OTA Update Center'),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: AppConfig.cardDark,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppConfig.royalGold.withOpacity(0.5)),
+              ),
+              child: Column(
+                children: [
+                  const Icon(Icons.verified_user, size: 54, color: AppConfig.emeraldMint),
+                  const SizedBox(height: 12),
+                  Text(
+                    hasNew ? 'New Update Available: v${widget.latestVersion}' : 'Aurex Institutional v${widget.currentVersion}',
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('Installed Version: v${widget.currentVersion}', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 13)),
+                  const Divider(height: 28),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text('Release Notes:\n${widget.notes}', style: const TextStyle(fontSize: 13, height: 1.4)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            if (_downloading || _progress > 0) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(child: Text(_status, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold))),
+                  Text(pctText, style: const TextStyle(color: AppConfig.royalGold, fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: LinearProgressIndicator(
+                  value: _progress,
+                  minHeight: 12,
+                  backgroundColor: AppConfig.cardDark,
+                  color: AppConfig.emeraldMint,
+                ),
+              ),
+              const SizedBox(height: 24),
+            ],
+            SizedBox(
+              height: 54,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppConfig.emeraldMint,
+                  foregroundColor: AppConfig.bgNavy,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                onPressed: _downloading ? null : _downloadAndInstall,
+                icon: const Icon(Icons.system_update_alt),
+                label: Text(
+                  _downloading ? 'Downloading $pctText...' : 'Download & Install Update',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
