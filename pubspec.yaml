@@ -1,35 +1,73 @@
-name: aurex_institutional
-description: Aurex Institutional Digital Asset Management
-publish_to: 'none'
-version: 1.0.0+1
+name: Build Aurex Signed Android APK
 
-environment:
-  sdk: '>=3.2.0 <4.0.0'
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
-dependencies:
-  flutter:
-    sdk: flutter
-  dio: ^5.7.0
-  open_filex: ^4.5.1
-  image_picker: ^1.1.2
-  mobile_scanner: ^6.0.2
-  google_mlkit_text_recognition: ^0.14.0
-  qr_flutter: ^4.1.0
-  google_sign_in: ^6.2.1
-  http: ^1.2.0
-  supabase_flutter: ^2.5.0
-  flutter_secure_storage: ^9.2.2
-  cryptography: ^2.7.0
-  local_auth: ^2.2.0
-  device_info_plus: ^10.1.0
-  intl: ^0.19.0
-  google_fonts: ^6.2.1
-  crypto: ^3.0.3
-  uuid: ^4.4.0
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout App Source
+        uses: actions/checkout@v4
 
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-flutter:
-  uses-material-design: true
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.1'
+          channel: 'stable'
+
+      - name: Generate Android Wrapper & Enforce Release Keystore
+        run: |
+          flutter create --org com.aurex --project-name aurex_institutional --platforms android .
+          rm -rf test
+          sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>|g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/g' android/settings.gradle
+          sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
+          sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
+          echo "-dontwarn com.google.mlkit.vision.text.**" > android/app/proguard-rules.pro
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/aurex-key.jks
+          keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
+          python3 -c '
+          p = "android/app/build.gradle"
+          s = open(p).read()
+          cfg = """    signingConfigs {
+                  release {
+                      storeFile file("aurex-key.jks")
+                      storePassword "Aurex2026Key"
+                      keyAlias "aurex"
+                      keyPassword "Aurex2026Key"
+                  }
+              }
+              buildTypes {"""
+          s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36").replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
+          s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 23").replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
+          s = s.replace("    buildTypes {", cfg).replace("signingConfigs.debug", "signingConfigs.release")
+          s = s.replace("signingConfig = signingConfigs.release", "signingConfig = signingConfigs.release\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"")
+          open(p, "w").write(s)
+          '
+
+      - name: Build Release APK
+        run: |
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+          sha256sum build/app/outputs/flutter-apk/app-release.apk > build/app/outputs/flutter-apk/app-release.apk.sha256
+
+      - name: Upload Ready-to-Install Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aurex-Android-Release-APK
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/app-release.apk.sha256
