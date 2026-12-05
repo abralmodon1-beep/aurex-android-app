@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
+import 'auth_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
@@ -40,15 +41,23 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _load() async {
+    if (!ApiClient.isLoggedIn) return;
     final p = await ApiClient.fetchUserProfile();
     if (mounted) setState(() => _profile = p);
   }
 
+  bool _requireAuth() {
+    if (ApiClient.isLoggedIn) return true;
+    Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _load());
+    return false;
+  }
+
   Future<void> _openCameraKycDialog() async {
+    if (!_requireAuth()) return;
     final picker = ImagePicker();
     XFile? frontImg;
     XFile? backImg;
-    bool verifying = false;
+    bool submitting = false;
 
     await showDialog(
       context: context,
@@ -56,13 +65,13 @@ class _SettingsTabState extends State<SettingsTab> {
         builder: (ctx, setDlg) => AlertDialog(
           backgroundColor: AppConfig.cardDark,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text('Zero-Retention Camera KYC', style: TextStyle(fontWeight: FontWeight.bold)),
+          title: const Text('Identity & Compliance KYC', style: TextStyle(fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Scan Front & Back of your Government ID. Photos are hashed locally via SHA-256 and immediately purged.',
+                'Capture clear Front & Back photos of your Government ID. Documents are hashed via SHA-256 and reviewed within 3–5 minutes.',
                 style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
               ),
               const SizedBox(height: 14),
@@ -77,7 +86,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 },
                 icon: Icon(frontImg != null ? Icons.check_circle : Icons.camera_alt,
                     color: frontImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                label: Text(frontImg != null ? 'Front ID Scanned ✓' : '1. Scan Front of ID Card',
+                label: Text(frontImg != null ? 'Front ID Captured ✓' : '1. Scan Front of ID Card',
                     style: TextStyle(color: frontImg != null ? AppConfig.emeraldMint : Colors.white)),
               ),
               const SizedBox(height: 10),
@@ -92,7 +101,7 @@ class _SettingsTabState extends State<SettingsTab> {
                 },
                 icon: Icon(backImg != null ? Icons.check_circle : Icons.camera_alt,
                     color: backImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                label: Text(backImg != null ? 'Back ID Scanned ✓' : '2. Scan Back of ID Card',
+                label: Text(backImg != null ? 'Back ID Captured ✓' : '2. Scan Back of ID Card',
                     style: TextStyle(color: backImg != null ? AppConfig.emeraldMint : Colors.white)),
               ),
             ],
@@ -101,10 +110,10 @@ class _SettingsTabState extends State<SettingsTab> {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-              onPressed: (frontImg == null || backImg == null || verifying)
+              onPressed: (frontImg == null || backImg == null || submitting)
                   ? null
                   : () async {
-                      setDlg(() => verifying = true);
+                      setDlg(() => submitting = true);
                       try {
                         final uid = Supabase.instance.client.auth.currentUser?.id;
                         if (uid == null) return;
@@ -114,7 +123,7 @@ class _SettingsTabState extends State<SettingsTab> {
                         final hash = sha256.convert(combined).toString();
 
                         await Supabase.instance.client.from('users').update({
-                          'kyc_status': 'verified',
+                          'kyc_status': 'in_review',
                           'kyc_hash': hash,
                         }).eq('id', uid);
 
@@ -123,7 +132,7 @@ class _SettingsTabState extends State<SettingsTab> {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text('KYC Verified & Raw Photos Purged!'),
+                              content: Text('Submitted Successfully! Verification completes within 3–5 minutes.'),
                               backgroundColor: AppConfig.emeraldMint,
                             ),
                           );
@@ -131,21 +140,23 @@ class _SettingsTabState extends State<SettingsTab> {
                       } catch (e) {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('KYC Error: $e'), backgroundColor: AppConfig.coralRed),
+                            SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
                           );
                         }
                       } finally {
-                        if (ctx.mounted) setDlg(() => verifying = false);
+                        if (ctx.mounted) setDlg(() => submitting = false);
                       }
                     },
-              child: Text(verifying ? 'Hashing...' : 'Submit & Verify', style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(submitting ? 'Submitting...' : 'Submit for Verification', style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
       ),
     );
   }
+
   Future<void> _openBindWalletDialog() async {
+    if (!_requireAuth()) return;
     final addrCtrl = TextEditingController(text: (_profile?['usdt_address'] ?? '').toString());
     String net = (_profile?['usdt_network'] ?? 'TRC20').toString();
     if (net != 'TRC20' && net != 'BEP20') net = 'TRC20';
@@ -227,7 +238,7 @@ class _SettingsTabState extends State<SettingsTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Update check error: $e'), backgroundColor: AppConfig.coralRed),
+          SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
         );
       }
     } finally {
@@ -254,12 +265,25 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
+    final loggedIn = ApiClient.isLoggedIn;
     final wallet = _profile?['usdt_address'] ?? 'Not Bound Yet (Tap to set)';
     final net = _profile?['usdt_network'] ?? '';
     final kycStatus = (_profile?['kyc_status'] ?? 'unverified').toString();
-    final isKycVerified = kycStatus == 'verified';
+    final isVerified = kycStatus == 'verified';
+    final isInReview = kycStatus == 'in_review';
+
+    String kycSubtitle = 'Status: Unverified • Tap to scan ID card';
+    Color kycColor = AppConfig.royalGold;
+    if (isVerified) {
+      kycSubtitle = 'Status: Verified (SHA-256 Compliant)';
+      kycColor = AppConfig.emeraldMint;
+    } else if (isInReview) {
+      kycSubtitle = 'Status: Under Compliance Review (3–5 mins)';
+      kycColor = AppConfig.royalGold;
+    }
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -268,13 +292,22 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 14),
         Card(
           child: ListTile(
-            leading: Icon(isKycVerified ? Icons.verified_user : Icons.camera_alt_outlined,
-                color: isKycVerified ? AppConfig.emeraldMint : AppConfig.royalGold),
+            leading: Icon(isVerified ? Icons.verified_user : Icons.badge_outlined, color: kycColor),
             title: const Text('Identity & KYC Verification', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(isKycVerified ? 'Status: Verified (SHA-256 Compliant)' : 'Status: Unverified • Tap to scan ID card',
-                style: TextStyle(fontSize: 12, color: isKycVerified ? AppConfig.emeraldMint : AppConfig.textSecondary)),
-            trailing: isKycVerified ? const Icon(Icons.check_circle, color: AppConfig.emeraldMint) : const Icon(Icons.chevron_right),
-            onTap: isKycVerified ? null : _openCameraKycDialog,
+            subtitle: Text(kycSubtitle, style: TextStyle(fontSize: 12, color: isVerified ? AppConfig.emeraldMint : AppConfig.textSecondary)),
+            trailing: isVerified
+                ? const Icon(Icons.check_circle, color: AppConfig.emeraldMint)
+                : (isInReview ? const Icon(Icons.hourglass_top, color: AppConfig.royalGold) : const Icon(Icons.chevron_right)),
+            onTap: (isVerified || isInReview) ? null : _openCameraKycDialog,
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.account_balance, color: AppConfig.royalGold),
+            title: const Text('International Banks & Digital Wallets', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Country-wise supported banks, fintechs & crypto rails', style: TextStyle(fontSize: 12)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GlobalBankingDirectoryScreen())),
           ),
         ),
         Card(
@@ -304,23 +337,128 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: AppConfig.coralRed),
-            foregroundColor: AppConfig.coralRed,
-            padding: const EdgeInsets.symmetric(vertical: 14),
+        if (!loggedIn)
+          ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppConfig.emeraldMint,
+              foregroundColor: AppConfig.bgNavy,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _load()),
+            icon: const Icon(Icons.login),
+            label: const Text('Sign In / Create Account', style: TextStyle(fontWeight: FontWeight.bold)),
+          )
+        else
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              side: const BorderSide(color: AppConfig.coralRed),
+              foregroundColor: AppConfig.coralRed,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+            onPressed: () async {
+              await Supabase.instance.client.auth.signOut();
+              if (mounted) setState(() => _profile = null);
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text('Sign Out Securely', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
-          onPressed: () async {
-            await Supabase.instance.client.auth.signOut();
-          },
-          icon: const Icon(Icons.logout),
-          label: const Text('Sign Out Securely', style: TextStyle(fontWeight: FontWeight.bold)),
-        ),
       ],
     );
   }
 }
 
+class GlobalBankingDirectoryScreen extends StatefulWidget {
+  const GlobalBankingDirectoryScreen({super.key});
+
+  @override
+  State<GlobalBankingDirectoryScreen> createState() => _GlobalBankingDirectoryScreenState();
+}
+
+class _GlobalBankingDirectoryScreenState extends State<GlobalBankingDirectoryScreen> {
+  String _selectedCountry = 'Pakistan';
+
+  static const Map<String, List<Map<String, String>>> _rails = {
+    'Pakistan': [
+      {'name': 'JazzCash Mobile Wallet', 'type': 'Digital Wallet • Instant Raast', 'settlement': 'USDT P2P / Local Rail'},
+      {'name': 'EasyPaisa Digital Bank', 'type': 'Digital Wallet • Raast ID', 'settlement': 'USDT P2P / Local Rail'},
+      {'name': 'SadaPay & NayaPay', 'type': 'Fintech Neo-Banks • IBAN', 'settlement': 'Instant SEPA / Raast'},
+      {'name': 'HBL, Meezan Bank & UBL', 'type': 'Commercial Banks • SWIFT/IBAN', 'settlement': 'Wire & P2P Desk'},
+    ],
+    'UAE': [
+      {'name': 'Emirates NBD & ADCB', 'type': 'Tier-1 UAE Commercial Banks', 'settlement': 'AED / USD Wire & OTC'},
+      {'name': 'Mashreq Neo & Wio Bank', 'type': 'Digital Business & Personal Banks', 'settlement': 'Instant UAEFTS / USDT'},
+      {'name': 'PayBy & e& money', 'type': 'UAE Regulated Digital Wallets', 'settlement': 'Local Dirham Settlement'},
+    ],
+    'UK & Europe': [
+      {'name': 'Revolut & Wise (TransferWise)', 'type': 'Multi-Currency Global Wallets', 'settlement': 'SEPA Instant / Faster Payments'},
+      {'name': 'Monzo, Starling & Barclays', 'type': 'UK Regulated Clearing Banks', 'settlement': 'GBP / EUR Wire'},
+    ],
+    'United States': [
+      {'name': 'JPMorgan Chase & Bank of America', 'type': 'US Federal Reserve Member Banks', 'settlement': 'ACH / FedWire USD'},
+      {'name': 'Zelle & PayPal / Venmo', 'type': 'Instant US Digital Payment Rails', 'settlement': 'USD Instant Transfer'},
+    ],
+    'Global Crypto': [
+      {'name': 'USDT (TRON TRC20)', 'type': 'Primary Institutional Settlement', 'settlement': '19 Confirmations • \$1 Fee'},
+      {'name': 'USDT (BNB Smart Chain BEP20)', 'type': 'Zero-Fee Instant Settlement', 'settlement': '19 Confirmations • \$0 Fee'},
+      {'name': 'Binance Pay & Bybit UID', 'type': 'Direct Exchange Internal Rail', 'settlement': 'Zero Gas Instant'},
+    ],
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _rails[_selectedCountry] ?? [];
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppConfig.cardDark,
+        title: const Text('International Banks & Wallets'),
+      ),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 54,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              children: _rails.keys.map((c) {
+                final active = _selectedCountry == c;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(c),
+                    selected: active,
+                    selectedColor: AppConfig.emeraldMint,
+                    labelStyle: TextStyle(color: active ? AppConfig.bgNavy : Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                    onSelected: (_) => setState(() => _selectedCountry = c),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: items.length,
+              itemBuilder: (_, i) {
+                final item = items[i];
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    leading: const Icon(Icons.account_balance, color: AppConfig.royalGold),
+                    title: Text(item['name']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                    subtitle: Text('${item['type']}\nSettlement: ${item['settlement']}', style: const TextStyle(fontSize: 12)),
+                    isThreeLine: true,
+                    trailing: const Icon(Icons.verified, color: AppConfig.emeraldMint, size: 18),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 class AppUpdateScreen extends StatefulWidget {
   final String currentVersion;
   final String latestVersion;
