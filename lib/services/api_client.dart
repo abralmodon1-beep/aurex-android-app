@@ -8,6 +8,7 @@ import 'security_service.dart';
 class ApiClient {
   static final _supabase = Supabase.instance.client;
   static const _uuid = Uuid();
+  static Map<String, dynamic>? _cachedBundle;
 
   static String _normalizePath(String path) {
     var clean = path.startsWith('/v1/') ? path.substring(3) : path;
@@ -53,11 +54,12 @@ class ApiClient {
     return decoded;
   }
 
-    static Future<Map<String, dynamic>?> fetchUserProfile() async {
+  static Future<Map<String, dynamic>?> fetchUserProfile() async {
     final user = _supabase.auth.currentUser;
     if (user == null) return null;
     try {
       final res = await postSigned('/user/profile', {});
+      _cachedBundle = res;
       if (res['profile'] != null) {
         return Map<String, dynamic>.from(res['profile']);
       }
@@ -78,6 +80,9 @@ class ApiClient {
   }
 
   static Future<List<Map<String, dynamic>>> fetchActivePlans() async {
+    if (_cachedBundle != null && _cachedBundle!['plans'] is List) {
+      return List<Map<String, dynamic>>.from(_cachedBundle!['plans']);
+    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
@@ -90,6 +95,9 @@ class ApiClient {
   }
 
   static Future<List<Map<String, dynamic>>> fetchDeposits() async {
+    if (_cachedBundle != null && _cachedBundle!['deposits'] is List) {
+      return List<Map<String, dynamic>>.from(_cachedBundle!['deposits']);
+    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
@@ -102,6 +110,9 @@ class ApiClient {
   }
 
   static Future<List<Map<String, dynamic>>> fetchWithdrawals() async {
+    if (_cachedBundle != null && _cachedBundle!['withdrawals'] is List) {
+      return List<Map<String, dynamic>>.from(_cachedBundle!['withdrawals']);
+    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
