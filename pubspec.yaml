@@ -9,6 +9,7 @@ environment:
 dependencies:
   dio: ^5.7.0
   open_filex: ^4.5.1
+  image_picker: ^1.1.2
   qr_flutter: ^4.1.0
   google_sign_in: ^6.2.1
   flutter:
