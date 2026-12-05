@@ -4,9 +4,9 @@ import 'package:image_picker/image_picker.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
 import 'auth_screen.dart';
+import 'widgets/community_feed_widgets.dart';
 import 'widgets/deposit_dialog.dart';
 import 'widgets/plan_card_widget.dart';
-import 'widgets/community_feed_widgets.dart';
 import 'widgets/qr_wallet_scanner.dart';
 
 class HomeTab extends StatefulWidget {
@@ -410,6 +410,7 @@ class _HomeTabState extends State<HomeTab> {
     final profitBal = double.tryParse('${_profile?['withdrawable_balance'] ?? 0}') ?? 0.0;
     final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
     final customId = loggedIn ? (_profile?['custom_user_id'] ?? 'AX-VERIFIED') : 'GUEST PREVIEW';
+    final memberRank = (_profile?['member_rank'] ?? 'Silver').toString();
     final activeCapital = _plans.fold<double>(0.0, (sum, p) => sum + (double.tryParse('${p['principal'] ?? 0}') ?? 0.0));
 
     return RefreshIndicator(
@@ -425,7 +426,16 @@ class _HomeTabState extends State<HomeTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(AppConfig.appName, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  Text('ID: $customId', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Text('ID: $customId', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+                      if (loggedIn) ...[
+                        const SizedBox(width: 8),
+                        MemberRankBadge(rank: memberRank),
+                      ],
+                    ],
+                  ),
                 ],
               ),
               if (!loggedIn)
@@ -645,6 +655,11 @@ class _HomeTabState extends State<HomeTab> {
             )
           else
             ..._plans.map((p) => PlanCardWidget(plan: p, onRefresh: _loadData)),
+          const SizedBox(height: 18),
+          const LivePayoutTickerCard(),
+          const SizedBox(height: 14),
+          const TopRankMembersCard(),
+          const SizedBox(height: 16),
         ],
       ),
     );
