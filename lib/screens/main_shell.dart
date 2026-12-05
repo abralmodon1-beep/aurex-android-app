@@ -3,6 +3,7 @@ import '../core/app_config.dart';
 import 'home_tab.dart';
 import 'plans_tab.dart';
 import 'team_tab.dart';
+import 'support_tab.dart';
 import 'settings_tab.dart';
 
 class MainShell extends StatefulWidget {
@@ -19,6 +20,7 @@ class _MainShellState extends State<MainShell> {
     HomeTab(),
     PlansTab(),
     TeamTab(),
+    SupportTab(),
     SettingsTab(),
   ];
 
@@ -41,6 +43,7 @@ class _MainShellState extends State<MainShell> {
             BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Home'),
             BottomNavigationBarItem(icon: Icon(Icons.layers_outlined), label: 'Plans'),
             BottomNavigationBarItem(icon: Icon(Icons.groups_outlined), label: 'Team'),
+            BottomNavigationBarItem(icon: Icon(Icons.support_agent), label: 'Support'),
             BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: 'Settings'),
           ],
         ),
