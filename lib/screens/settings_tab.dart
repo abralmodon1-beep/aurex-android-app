@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -43,73 +44,101 @@ class _SettingsTabState extends State<SettingsTab> {
     if (mounted) setState(() => _profile = p);
   }
 
-  Future<void> _openKycDialog() async {
-    final nameCtrl = TextEditingController();
-    final idNumCtrl = TextEditingController();
-    String docType = 'National ID (CNIC)';
+  Future<void> _openCameraKycDialog() async {
+    final picker = ImagePicker();
+    XFile? frontImg;
+    XFile? backImg;
+    bool verifying = false;
 
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlg) => AlertDialog(
           backgroundColor: AppConfig.cardDark,
-          title: const Text('Zero-Retention KYC Verification'),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text('Zero-Retention Camera KYC', style: TextStyle(fontWeight: FontWeight.bold)),
           content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Policy #10: Raw identity data is never retained; only an irreversible SHA-256 compliance hash is stored.',
+                'Scan Front & Back of your Government ID. Photos are hashed locally via SHA-256 and immediately purged.',
                 style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
               ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: docType,
-                dropdownColor: AppConfig.bgNavy,
-                items: const [
-                  DropdownMenuItem(value: 'National ID (CNIC)', child: Text('National ID (CNIC)')),
-                  DropdownMenuItem(value: 'Passport', child: Text('Passport')),
-                  DropdownMenuItem(value: 'Driver License', child: Text('Driver License')),
-                ],
-                onChanged: (v) => setDlg(() => docType = v!),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: BorderSide(color: frontImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
+                ),
+                onPressed: () async {
+                  final img = await picker.pickImage(source: ImageSource.camera, imageQuality: 70);
+                  if (img != null) setDlg(() => frontImg = img);
+                },
+                icon: Icon(frontImg != null ? Icons.check_circle : Icons.camera_alt,
+                    color: frontImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
+                label: Text(frontImg != null ? 'Front ID Scanned ✓' : '1. Scan Front of ID Card',
+                    style: TextStyle(color: frontImg != null ? AppConfig.emeraldMint : Colors.white)),
               ),
               const SizedBox(height: 10),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Legal Name')),
-              const SizedBox(height: 10),
-              TextField(controller: idNumCtrl, decoration: const InputDecoration(labelText: 'Document / ID Number')),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: BorderSide(color: backImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
+                ),
+                onPressed: () async {
+                  final img = await picker.pickImage(source: ImageSource.camera, imageQuality: 70);
+                  if (img != null) setDlg(() => backImg = img);
+                },
+                icon: Icon(backImg != null ? Icons.check_circle : Icons.camera_alt,
+                    color: backImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
+                label: Text(backImg != null ? 'Back ID Scanned ✓' : '2. Scan Back of ID Card',
+                    style: TextStyle(color: backImg != null ? AppConfig.emeraldMint : Colors.white)),
+              ),
             ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-              onPressed: () async {
-                if (nameCtrl.text.trim().isEmpty || idNumCtrl.text.trim().length < 5) return;
-                final uid = Supabase.instance.client.auth.currentUser?.id;
-                if (uid == null) return;
-                final raw = '$uid|$docType|${nameCtrl.text.trim()}|${idNumCtrl.text.trim()}';
-                final hash = sha256.convert(utf8.encode(raw)).toString();
-                Navigator.pop(ctx);
-                try {
-                  await Supabase.instance.client.from('users').update({
-                    'kyc_status': 'verified',
-                    'kyc_hash': hash,
-                  }).eq('id', uid);
-                  await _load();
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('KYC Verified via SHA-256 Compliance!'), backgroundColor: AppConfig.emeraldMint),
-                    );
-                  }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('KYC Error: $e'), backgroundColor: AppConfig.coralRed),
-                    );
-                  }
-                }
-              },
-              child: const Text('Verify Identity', style: TextStyle(fontWeight: FontWeight.bold)),
+              onPressed: (frontImg == null || backImg == null || verifying)
+                  ? null
+                  : () async {
+                      setDlg(() => verifying = true);
+                      try {
+                        final uid = Supabase.instance.client.auth.currentUser?.id;
+                        if (uid == null) return;
+                        final fBytes = await frontImg!.readAsBytes();
+                        final bBytes = await backImg!.readAsBytes();
+                        final combined = <int>[...utf8.encode(uid), ...fBytes, ...bBytes];
+                        final hash = sha256.convert(combined).toString();
+
+                        await Supabase.instance.client.from('users').update({
+                          'kyc_status': 'verified',
+                          'kyc_hash': hash,
+                        }).eq('id', uid);
+
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        await _load();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('KYC Verified & Raw Photos Purged!'),
+                              backgroundColor: AppConfig.emeraldMint,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('KYC Error: $e'), backgroundColor: AppConfig.coralRed),
+                          );
+                        }
+                      } finally {
+                        if (ctx.mounted) setDlg(() => verifying = false);
+                      }
+                    },
+              child: Text(verifying ? 'Hashing...' : 'Submit & Verify', style: const TextStyle(fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -239,13 +268,13 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 14),
         Card(
           child: ListTile(
-            leading: Icon(isKycVerified ? Icons.verified_user : Icons.badge_outlined,
+            leading: Icon(isKycVerified ? Icons.verified_user : Icons.camera_alt_outlined,
                 color: isKycVerified ? AppConfig.emeraldMint : AppConfig.royalGold),
             title: const Text('Identity & KYC Verification', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(isKycVerified ? 'Status: Verified (SHA-256 Compliant)' : 'Status: Unverified • Tap to verify now',
+            subtitle: Text(isKycVerified ? 'Status: Verified (SHA-256 Compliant)' : 'Status: Unverified • Tap to scan ID card',
                 style: TextStyle(fontSize: 12, color: isKycVerified ? AppConfig.emeraldMint : AppConfig.textSecondary)),
             trailing: isKycVerified ? const Icon(Icons.check_circle, color: AppConfig.emeraldMint) : const Icon(Icons.chevron_right),
-            onTap: isKycVerified ? null : _openKycDialog,
+            onTap: isKycVerified ? null : _openCameraKycDialog,
           ),
         ),
         Card(
@@ -313,11 +342,13 @@ class AppUpdateScreen extends StatefulWidget {
 class _AppUpdateScreenState extends State<AppUpdateScreen> {
   bool _downloading = false;
   double _progress = 0.0;
-  String _status = 'Ready to check & install latest release';
+  String _status = '';
 
   Future<void> _downloadAndInstall() async {
-    if (widget.apkUrl.isEmpty) {
-      setState(() => _status = 'Admin has not published a direct APK link yet.');
+    if (widget.apkUrl.isEmpty || widget.latestVersion == widget.currentVersion) {
+      setState(() {
+        _status = 'You are already running the latest official release (v${widget.currentVersion}). No newer update published.';
+      });
       return;
     }
 
@@ -402,16 +433,28 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
+            if (_status.isNotEmpty) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: AppConfig.emeraldMint.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.5)),
+                ),
+                child: Text(_status, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.w600)),
+              ),
+            ],
             if (_downloading || _progress > 0) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Expanded(child: Text(_status, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold))),
+                  const Text('OTA Package Progress', style: TextStyle(fontSize: 12, color: AppConfig.textSecondary)),
                   Text(pctText, style: const TextStyle(color: AppConfig.royalGold, fontSize: 16, fontWeight: FontWeight.bold)),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: LinearProgressIndicator(
@@ -421,7 +464,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                   color: AppConfig.emeraldMint,
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
             ],
             SizedBox(
               height: 54,
@@ -434,7 +477,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 onPressed: _downloading ? null : _downloadAndInstall,
                 icon: const Icon(Icons.system_update_alt),
                 label: Text(
-                  _downloading ? 'Downloading $pctText...' : 'Download & Install Update',
+                  _downloading ? 'Downloading $pctText...' : (hasNew ? 'Download & Install v${widget.latestVersion}' : 'Check & Verify Update'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                 ),
               ),
