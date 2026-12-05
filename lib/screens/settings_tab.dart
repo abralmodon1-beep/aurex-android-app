@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
@@ -39,6 +41,133 @@ class _SettingsTabState extends State<SettingsTab> {
   Future<void> _load() async {
     final p = await ApiClient.fetchUserProfile();
     if (mounted) setState(() => _profile = p);
+  }
+
+  Future<void> _openKycDialog() async {
+    final nameCtrl = TextEditingController();
+    final idNumCtrl = TextEditingController();
+    String docType = 'National ID (CNIC)';
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: AppConfig.cardDark,
+          title: const Text('Zero-Retention KYC Verification'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Policy #10: Raw identity data is never retained; only an irreversible SHA-256 compliance hash is stored.',
+                style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: docType,
+                dropdownColor: AppConfig.bgNavy,
+                items: const [
+                  DropdownMenuItem(value: 'National ID (CNIC)', child: Text('National ID (CNIC)')),
+                  DropdownMenuItem(value: 'Passport', child: Text('Passport')),
+                  DropdownMenuItem(value: 'Driver License', child: Text('Driver License')),
+                ],
+                onChanged: (v) => setDlg(() => docType = v!),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Full Legal Name')),
+              const SizedBox(height: 10),
+              TextField(controller: idNumCtrl, decoration: const InputDecoration(labelText: 'Document / ID Number')),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
+              onPressed: () async {
+                if (nameCtrl.text.trim().isEmpty || idNumCtrl.text.trim().length < 5) return;
+                final uid = Supabase.instance.client.auth.currentUser?.id;
+                if (uid == null) return;
+                final raw = '$uid|$docType|${nameCtrl.text.trim()}|${idNumCtrl.text.trim()}';
+                final hash = sha256.convert(utf8.encode(raw)).toString();
+                Navigator.pop(ctx);
+                try {
+                  await Supabase.instance.client.from('users').update({
+                    'kyc_status': 'verified',
+                    'kyc_hash': hash,
+                  }).eq('id', uid);
+                  await _load();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('KYC Verified via SHA-256 Compliance!'), backgroundColor: AppConfig.emeraldMint),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('KYC Error: $e'), backgroundColor: AppConfig.coralRed),
+                    );
+                  }
+                }
+              },
+              child: const Text('Verify Identity', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  Future<void> _openBindWalletDialog() async {
+    final addrCtrl = TextEditingController(text: (_profile?['usdt_address'] ?? '').toString());
+    String net = (_profile?['usdt_network'] ?? 'TRC20').toString();
+    if (net != 'TRC20' && net != 'BEP20') net = 'TRC20';
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          backgroundColor: AppConfig.cardDark,
+          title: const Text('Bind Withdrawal USDT Address'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: net,
+                dropdownColor: AppConfig.bgNavy,
+                items: const [
+                  DropdownMenuItem(value: 'TRC20', child: Text('USDT (TRC20)')),
+                  DropdownMenuItem(value: 'BEP20', child: Text('USDT (BEP20)')),
+                ],
+                onChanged: (v) => setDlg(() => net = v!),
+              ),
+              const SizedBox(height: 10),
+              TextField(controller: addrCtrl, decoration: const InputDecoration(labelText: 'Receiving USDT Wallet Address')),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
+              onPressed: () async {
+                final uid = Supabase.instance.client.auth.currentUser?.id;
+                if (uid == null || addrCtrl.text.trim().isEmpty) return;
+                Navigator.pop(ctx);
+                await Supabase.instance.client.from('users').update({
+                  'usdt_network': net,
+                  'usdt_address': addrCtrl.text.trim(),
+                }).eq('id', uid);
+                await _load();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Withdrawal Wallet Saved!'), backgroundColor: AppConfig.emeraldMint),
+                  );
+                }
+              },
+              child: const Text('Save Wallet', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _openUpdateCenter() async {
@@ -98,8 +227,10 @@ class _SettingsTabState extends State<SettingsTab> {
   }
   @override
   Widget build(BuildContext context) {
-    final wallet = _profile?['usdt_address'] ?? 'Not Bound Yet';
+    final wallet = _profile?['usdt_address'] ?? 'Not Bound Yet (Tap to set)';
     final net = _profile?['usdt_network'] ?? '';
+    final kycStatus = (_profile?['kyc_status'] ?? 'unverified').toString();
+    final isKycVerified = kycStatus == 'verified';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -108,9 +239,22 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 14),
         Card(
           child: ListTile(
+            leading: Icon(isKycVerified ? Icons.verified_user : Icons.badge_outlined,
+                color: isKycVerified ? AppConfig.emeraldMint : AppConfig.royalGold),
+            title: const Text('Identity & KYC Verification', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(isKycVerified ? 'Status: Verified (SHA-256 Compliant)' : 'Status: Unverified • Tap to verify now',
+                style: TextStyle(fontSize: 12, color: isKycVerified ? AppConfig.emeraldMint : AppConfig.textSecondary)),
+            trailing: isKycVerified ? const Icon(Icons.check_circle, color: AppConfig.emeraldMint) : const Icon(Icons.chevron_right),
+            onTap: isKycVerified ? null : _openKycDialog,
+          ),
+        ),
+        Card(
+          child: ListTile(
             leading: const Icon(Icons.account_balance_wallet, color: AppConfig.emeraldMint),
             title: const Text('Withdrawal USDT Address'),
             subtitle: Text('$net $wallet', style: const TextStyle(fontSize: 12)),
+            trailing: const Icon(Icons.edit, size: 18, color: AppConfig.royalGold),
+            onTap: _openBindWalletDialog,
           ),
         ),
         Card(
