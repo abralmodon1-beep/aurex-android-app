@@ -6,6 +6,7 @@ import '../services/api_client.dart';
 import 'auth_screen.dart';
 import 'widgets/deposit_dialog.dart';
 import 'widgets/plan_card_widget.dart';
+import 'widgets/community_feed_widgets.dart';
 import 'widgets/qr_wallet_scanner.dart';
 
 class HomeTab extends StatefulWidget {
