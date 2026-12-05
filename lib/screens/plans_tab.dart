@@ -8,148 +8,191 @@ class PlansTab extends StatelessWidget {
   static const List<Map<String, dynamic>> _categories = [
     {
       'name': 'Start',
-      'subtitle': 'Entry Liquidity',
+      'tag': 'TIER I',
+      'subtitle': 'Entry Liquidity Vault',
       'rate': '3% – 5%',
       'range': '\$50 – \$400',
-      'icon': Icons.rocket_launch_outlined,
+      'icon': Icons.bolt_rounded,
       'color': AppConfig.emeraldMint,
+      'grad1': Color(0xFF0F2622),
+      'grad2': Color(0xFF111927),
     },
     {
       'name': 'Silver',
-      'subtitle': 'Balanced Growth',
+      'tag': 'TIER II',
+      'subtitle': 'Sovereign Growth',
       'rate': '4% – 6%',
       'range': '\$500 – \$950',
-      'icon': Icons.shield_outlined,
-      'color': Color(0xFFC0C8D8),
+      'icon': Icons.verified_outlined,
+      'color': Color(0xFFD0D8E8),
+      'grad1': Color(0xFF1B2436),
+      'grad2': Color(0xFF111826),
     },
     {
       'name': 'Gold',
-      'subtitle': 'Sovereign Vault',
+      'tag': 'TIER III',
+      'subtitle': 'Premier Reserve',
       'rate': '5% – 7%',
       'range': '\$1,000 – \$1,950',
-      'icon': Icons.workspace_premium,
+      'icon': Icons.workspace_premium_rounded,
       'color': AppConfig.royalGold,
+      'grad1': Color(0xFF292012),
+      'grad2': Color(0xFF121826),
     },
     {
       'name': 'VIP',
-      'subtitle': 'Private Wealth',
+      'tag': 'PRIVATE',
+      'subtitle': 'Institutional Desk',
       'rate': '6% – 8%',
       'range': '\$2,000 – \$10,000',
-      'icon': Icons.diamond_outlined,
-      'color': Color(0xFFA78BFA),
+      'icon': Icons.diamond_rounded,
+      'color': Color(0xFFB794F4),
+      'grad1': Color(0xFF211736),
+      'grad2': Color(0xFF111826),
     },
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Institutional Yield Vaults', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          const Text(
-            'Select any vault below to explore its 6 fixed institutional plans',
-            style: TextStyle(color: AppConfig.textSecondary, fontSize: 12),
-          ),
-          const SizedBox(height: 16),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const spacing = 14.0;
-                final itemWidth = (constraints.maxWidth - spacing) / 2;
-                final itemHeight = (constraints.maxHeight - spacing) / 2;
-                final aspect = itemWidth / itemHeight;
-
-                return GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _categories.length,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: spacing,
-                    crossAxisSpacing: spacing,
-                    childAspectRatio: aspect,
-                  ),
-                  itemBuilder: (_, i) {
-                    final cat = _categories[i];
-                    final name = cat['name'] as String;
-                    final accent = cat['color'] as Color;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => VaultTierListScreen(tierName: name, accentColor: accent),
-                        ),
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          color: AppConfig.cardDark,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: accent.withOpacity(0.55), width: 1.5),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: accent.withOpacity(0.15),
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Icon(cat['icon'] as IconData, color: accent, size: 28),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: accent.withOpacity(0.18),
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text('${cat['rate']}/d', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.bold)),
-                                ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('$name Vault', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                                const SizedBox(height: 4),
-                                Text(cat['subtitle'] as String, style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
-                                const SizedBox(height: 6),
-                                Text(cat['range'] as String, style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 13)),
-                              ],
-                            ),
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                              decoration: BoxDecoration(
-                                color: accent.withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Center(
-                                child: Text('Open 6 Plans →', style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.bold)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                );
-              },
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Private Wealth Vaults', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 0.3)),
+                SizedBox(height: 3),
+                Text('Principal-protected daily yield desks', style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+              ],
             ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppConfig.royalGold.withOpacity(0.15),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppConfig.royalGold.withOpacity(0.4)),
+              ),
+              child: const Text('24 VAULTS', style: TextStyle(color: AppConfig.royalGold, fontSize: 10, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: _categories.length,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 0.92,
           ),
-        ],
-      ),
+          itemBuilder: (_, i) {
+            final cat = _categories[i];
+            final name = cat['name'] as String;
+            final accent = cat['color'] as Color;
+            return InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => VaultTierListScreen(tierName: name, accentColor: accent),
+                ),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [cat['grad1'] as Color, cat['grad2'] as Color],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: accent.withOpacity(0.5), width: 1.3),
+                  boxShadow: [
+                    BoxShadow(color: accent.withOpacity(0.08), blurRadius: 12, offset: const Offset(0, 4)),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: accent.withOpacity(0.16),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(cat['icon'] as IconData, color: accent, size: 22),
+                        ),
+                        Text(cat['tag'] as String, style: TextStyle(color: accent.withOpacity(0.85), fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('$name Vault', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 2),
+                        Text(cat['subtitle'] as String, style: const TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
+                        const SizedBox(height: 6),
+                        Text('${cat['range']} • ${cat['rate']}/d', style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 11)),
+                      ],
+                    ),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: accent.withOpacity(0.16),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: accent.withOpacity(0.35)),
+                      ),
+                      child: Center(
+                        child: Text('Explore 6 Tiers →', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppConfig.cardDark,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppConfig.royalGold.withOpacity(0.35)),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.security_rounded, color: AppConfig.royalGold, size: 28),
+              SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Institutional Hold Multiplier', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    SizedBox(height: 3),
+                    Text('Earn +1.0% extra daily from Day 8 and +2.0% extra daily from Day 16 automatically.',
+                        style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
+
 class VaultTierListScreen extends StatelessWidget {
   final String tierName;
   final Color accentColor;
@@ -162,87 +205,84 @@ class VaultTierListScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppConfig.cardDark,
-        title: Text('$tierName Vault • 6 Plans'),
+        title: Text('$tierName Vault • 6 Tiers'),
       ),
-      body: Padding(
+      body: GridView.builder(
         padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            const spacing = 14.0;
-            final itemWidth = (constraints.maxWidth - spacing) / 2;
-            final itemHeight = (constraints.maxHeight - (spacing * 2)) / 3;
-            final aspect = itemWidth / itemHeight;
-
-            return GridView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: plans.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: spacing,
-                crossAxisSpacing: spacing,
-                childAspectRatio: aspect,
-              ),
-              itemBuilder: (_, i) {
-                final p = plans[i];
-                final double principal = p['principal'];
-                final double rate = p['rate'];
-                final double profit30d = p['profit30d'];
-
-                return InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => PlanDetailsScreen(plan: p)),
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: AppConfig.cardDark,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: accentColor.withOpacity(0.5)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('\$${principal.toStringAsFixed(0)}', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: accentColor)),
-                            Text('${rate.toStringAsFixed(0)}%/d', style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 12)),
-                          ],
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('$tierName Tier #${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                            const SizedBox(height: 4),
-                            Text('30d Profit: \$${profit30d.toStringAsFixed(0)}', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
-                          ],
-                        ),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 9),
-                          decoration: BoxDecoration(
-                            color: accentColor.withOpacity(0.18),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Text('Select Plan', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
+        itemCount: plans.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.08,
         ),
+        itemBuilder: (_, i) {
+          final p = plans[i];
+          final double principal = p['principal'];
+          final double rate = p['rate'];
+          final double profit30d = p['profit30d'];
+
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => PlanDetailsScreen(plan: p)),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [accentColor.withOpacity(0.14), AppConfig.cardDark],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: accentColor.withOpacity(0.45)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('\$${principal.toStringAsFixed(0)}', style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: accentColor)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(color: AppConfig.royalGold.withOpacity(0.18), borderRadius: BorderRadius.circular(8)),
+                        child: Text('${rate.toStringAsFixed(0)}%/d', style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 11)),
+                      ),
+                    ],
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$tierName Allocation #${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 3),
+                      Text('30d Net: \$${profit30d.toStringAsFixed(0)}', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
+                    ],
+                  ),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    decoration: BoxDecoration(
+                      color: accentColor.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Center(
+                      child: Text('Inspect & Buy', style: TextStyle(color: accentColor, fontWeight: FontWeight.bold, fontSize: 11)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 }
+
 class PlanDetailsScreen extends StatefulWidget {
   final Map<String, dynamic> plan;
   const PlanDetailsScreen({super.key, required this.plan});
@@ -311,7 +351,7 @@ class _PlanDetailsScreenState extends State<PlanDetailsScreen> {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: AppConfig.cardDark,
+              gradient: const LinearGradient(colors: [Color(0xFF172338), Color(0xFF101726)]),
               borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.5)),
             ),
@@ -420,3 +460,4 @@ class _PlanDetailsScreenState extends State<PlanDetailsScreen> {
     );
   }
 }
+
