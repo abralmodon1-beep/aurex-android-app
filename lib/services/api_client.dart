@@ -8,7 +8,6 @@ import 'security_service.dart';
 class ApiClient {
   static final _supabase = Supabase.instance.client;
   static const _uuid = Uuid();
-  static Map<String, dynamic>? _cachedBundle;
 
   static bool get isLoggedIn => _supabase.auth.currentSession != null;
 
@@ -65,21 +64,41 @@ class ApiClient {
     if (response.statusCode >= 400 || decoded['ok'] == false) {
       throw Exception(_cleanError(decoded['error'] ?? 'Unable to complete request.'));
     }
-    _cachedBundle = null;
     return decoded;
   }
 
   static Future<Map<String, dynamic>?> fetchUserProfile() async {
     final user = _supabase.auth.currentUser;
     if (user == null) return null;
+
+    Map<String, dynamic>? bestProfile;
     try {
       final res = await postSigned('/user/profile', {});
-      _cachedBundle = res;
       if (res['profile'] != null) {
-        return Map<String, dynamic>.from(res['profile']);
+        bestProfile = Map<String, dynamic>.from(res['profile']);
       }
     } catch (_) {}
-    final byId = await _supabase.from('users').select().eq('id', user.id).maybeSingle();     if (byId != null) return byId;     if (user.email != null && user.email!.isNotEmpty) {       return await _supabase.from('users').select().ilike('email', user.email!).maybeSingle();     }     return null;
+
+    try {
+      final rows = await _supabase
+          .from('users')
+          .select()
+          .or('id.eq.${user.id}${user.email != null ? ',email.ilike.${user.email}' : ''}');
+      for (final r in rows) {
+        final m = Map<String, dynamic>.from(r);
+        final curDep = double.tryParse('${bestProfile?['deposit_balance'] ?? 0}') ?? 0;
+        final newDep = double.tryParse('${m['deposit_balance'] ?? 0}') ?? 0;
+        if (bestProfile == null || newDep > curDep || m['id'] == user.id) {
+          bestProfile = {
+            ...?bestProfile,
+            ...m,
+            'deposit_balance': newDep > curDep ? newDep : curDep,
+          };
+        }
+      }
+    } catch (_) {}
+
+    return bestProfile;
   }
 
   static Future<Map<String, dynamic>> fetchMasterWallets() async {
