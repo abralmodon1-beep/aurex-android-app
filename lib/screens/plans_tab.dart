@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
 import 'auth_screen.dart';
@@ -11,50 +12,50 @@ class PlansTab extends StatefulWidget {
 }
 
 class _PlansTabState extends State<PlansTab> {
-  double _availBal = 0.0;
+  double _depositBalance = 0.0;
   List<Map<String, dynamic>> _activePlans = [];
   bool _loading = true;
 
-  static const List<Map<String, dynamic>> _plansList = [
+  static const List<Map<String, dynamic>> _tiers = [
     {
-      'tier': 'Silver',
-      'rate': 3.0,
-      'min': 50.0,
-      'max': 499.0,
-      'ref': 10.0,
-      'days': 30,
-      'color': AppConfig.emeraldMint,
+      'name': 'Silver',
       'badge': 'STARTER VAULT',
+      'rate': 0.03,
+      'rateLabel': '3.0% Daily',
+      'range': '\$50–\$499',
+      'ref': '+\$10 Ref',
+      'color': AppConfig.emeraldMint,
+      'allocations': [50.0, 100.0, 200.0, 300.0, 400.0, 499.0],
     },
     {
-      'tier': 'Gold',
-      'rate': 3.5,
-      'min': 500.0,
-      'max': 1999.0,
-      'ref': 35.0,
-      'days': 30,
-      'color': AppConfig.royalGold,
+      'name': 'Gold',
       'badge': 'PRIORITY YIELD',
+      'rate': 0.035,
+      'rateLabel': '3.5% Daily',
+      'range': '\$500–\$1999',
+      'ref': '+\$35 Ref',
+      'color': AppConfig.royalGold,
+      'allocations': [500.0, 800.0, 1000.0, 1400.0, 1700.0, 1999.0],
     },
     {
-      'tier': 'Platinum',
-      'rate': 4.0,
-      'min': 2000.0,
-      'max': 4999.0,
-      'ref': 100.0,
-      'days': 30,
-      'color': Color(0xFF38BDF8),
+      'name': 'Platinum',
       'badge': 'EXECUTIVE POOL',
+      'rate': 0.04,
+      'rateLabel': '4.0% Daily',
+      'range': '\$2000–\$4999',
+      'ref': '+\$100 Ref',
+      'color': AppConfig.electricCyan,
+      'allocations': [2000.0, 2500.0, 3000.0, 3500.0, 4200.0, 4999.0],
     },
     {
-      'tier': 'Diamond VIP',
-      'rate': 5.0,
-      'min': 5000.0,
-      'max': 50000.0,
-      'ref': 250.0,
-      'days': 30,
-      'color': Color(0xFFC084FC),
+      'name': 'Diamond VIP',
       'badge': 'SOVEREIGN VAULT',
+      'rate': 0.05,
+      'rateLabel': '5.0% Daily',
+      'range': '\$5000–\$50000',
+      'ref': '+\$250 Ref',
+      'color': AppConfig.violetGlow,
+      'allocations': [5000.0, 10000.0, 15000.0, 25000.0, 35000.0, 50000.0],
     },
   ];
 
@@ -70,12 +71,22 @@ class _PlansTabState extends State<PlansTab> {
       return;
     }
     try {
-      final p = await ApiClient.fetchUserProfile();
-      final active = await ApiClient.fetchActivePlans();
+      final profile = await ApiClient.fetchUserProfile();
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      List<Map<String, dynamic>> plans = [];
+      if (uid != null) {
+        final rows = await Supabase.instance.client
+            .from('user_plans')
+            .select()
+            .eq('user_id', uid)
+            .eq('status', 'active')
+            .order('created_at', ascending: false);
+        plans = List<Map<String, dynamic>>.from(rows);
+      }
       if (mounted) {
         setState(() {
-          _availBal = double.tryParse('${p?['deposit_balance'] ?? 0}') ?? 0.0;
-          _activePlans = active;
+          _depositBalance = double.tryParse('${profile?['deposit_balance'] ?? 0}') ?? 0.0;
+          _activePlans = plans;
           _loading = false;
         });
       }
@@ -84,262 +95,396 @@ class _PlansTabState extends State<PlansTab> {
     }
   }
 
-  void _openBuyPlanDialog(Map<String, dynamic> plan) {
+  void _openTierAllocations(Map<String, dynamic> tier) async {
     if (!ApiClient.isLoggedIn) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _loadData());
       return;
     }
-
-    final minAmt = (plan['min'] as num).toDouble();
-    final maxAmt = (plan['max'] as num).toDouble();
-    final rate = (plan['rate'] as num).toDouble();
-    final refBonus = (plan['ref'] as num).toDouble();
-    final amtCtrl = TextEditingController(text: minAmt.toStringAsFixed(0));
-    bool autoRenew = false;
-    bool submitting = false;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) {
-          final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
-          final dailyReturn = amt * (rate / 100.0);
-          final total30d = dailyReturn * 30;
-
-          return AlertDialog(
-            backgroundColor: AppConfig.cardDark,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: Text('${plan['tier']} Institutional Vault'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppConfig.emeraldMint.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'Available Wallet Balance: \$${_availBal.toStringAsFixed(2)} USDT',
-                      style: const TextStyle(color: AppConfig.emeraldMint, fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: amtCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: InputDecoration(
-                      labelText: 'Invest Amount (\$${minAmt.toInt()} - \$${maxAmt.toInt()})',
-                      border: const OutlineInputBorder(),
-                    ),
-                    onChanged: (_) => setDlg(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('• Daily Base Profit: \$${dailyReturn.toStringAsFixed(2)} ($rate%)',
-                      style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold)),
-                  Text('• 30-Day Total Return: \$${total30d.toStringAsFixed(2)} + Principal',
-                      style: const TextStyle(color: Colors.white, fontSize: 12)),
-                  const Text('• Hold Streak Bonus: +1% after Day 7, +2% after Day 15',
-                      style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeColor: AppConfig.emeraldMint,
-                    title: const Text('Auto-Renew After 30 Days', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    value: autoRenew,
-                    onChanged: (v) => setDlg(() => autoRenew = v),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: submitting ? null : () => Navigator.pop(ctx), child: const Text('Cancel')),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-                onPressed: submitting
-                    ? null
-                    : () async {
-                        if (amt < minAmt || amt > maxAmt) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Please enter between \$$minAmt and \$$maxAmt'), backgroundColor: AppConfig.coralRed),
-                          );
-                          return;
-                        }
-                        if (amt > _availBal) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Insufficient Available Balance.'), backgroundColor: AppConfig.coralRed),
-                          );
-                          return;
-                        }
-                        setDlg(() => submitting = true);
-                        try {
-                          await ApiClient.postSigned('/plan/activate', {
-                            'tier': plan['tier'],
-                            'principal': amt,
-                            'daily_rate': rate,
-                            'ref_bonus': refBonus,
-                            'auto_renew': autoRenew,
-                          });
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          await _loadData();
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('${plan['tier']} Vault Activated!'), backgroundColor: AppConfig.emeraldMint),
-                            );
-                          }
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
-                            );
-                          }
-                        } finally {
-                          if (ctx.mounted) setDlg(() => submitting = false);
-                        }
-                      },
-                child: Text(submitting ? 'Activating...' : 'Activate Plan', style: const TextStyle(fontWeight: FontWeight.bold)),
-              ),
-            ],
-          );
-        },
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TierAllocationsScreen(
+          tier: tier,
+          availableBalance: _depositBalance,
+        ),
       ),
     );
+    _loadData();
   }
+  Future<void> _cancelPlan(Map<String, dynamic> plan) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppConfig.cardDark,
+        title: const Text('Early Vault Cancellation'),
+        content: const Text(
+          'Cancelling within 30 days refunds original principal minus prior profit earned and a 5% early exit fee.',
+          style: TextStyle(fontSize: 13),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Active')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppConfig.coralRed, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Confirm Cancel'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+
+    try {
+      await ApiClient.postSigned('/plans/cancel', {'plan_id': plan['id']});
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Plan cancelled & refund credited.'), backgroundColor: AppConfig.emeraldMint),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: _loadData,
       color: AppConfig.emeraldMint,
+      onRefresh: _loadData,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Institutional Staking Plans', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
-                  SizedBox(height: 2),
-                  Text('30-Day Principal-Protected Yield', style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                ],
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Institutional Staking Plans', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 2),
+                    Text('30-Day Principal-Protected Yield', style: TextStyle(fontSize: 12, color: AppConfig.textSecondary)),
+                  ],
+                ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppConfig.emeraldMint.withOpacity(0.14),
+                  color: AppConfig.emeraldMint.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.4)),
+                  border: Border.all(color: AppConfig.emeraldMint.withValues(alpha: 0.4)),
                 ),
                 child: Text(
-                  _loading ? '...' : '\$${_availBal.toStringAsFixed(2)}',
-                  style: const TextStyle(color: AppConfig.emeraldMint, fontWeight: FontWeight.bold, fontSize: 13),
+                  '\$${_depositBalance.toStringAsFixed(2)}',
+                  style: const TextStyle(color: AppConfig.emeraldMint, fontWeight: FontWeight.bold, fontSize: 14),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            itemCount: _plansList.length,
+            itemCount: _tiers.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              crossAxisSpacing: 10,
+              crossAxisSpacing: 12,
               mainAxisSpacing: 12,
               mainAxisExtent: 258,
             ),
             itemBuilder: (_, i) {
-              final p = _plansList[i];
-              final Color accent = p['color'] as Color;
+              final t = _tiers[i];
+              final Color accent = t['color'] as Color;
               return Container(
-                padding: const EdgeInsets.all(13),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: AppConfig.cardDark,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: accent.withOpacity(0.45), width: 1.2),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: accent.withValues(alpha: 0.45)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: accent.withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            p['badge'] as String,
-                            style: TextStyle(color: accent, fontSize: 8.5, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(p['tier'] as String, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${p['rate']}% Daily',
-                          style: TextStyle(color: accent, fontSize: 18, fontWeight: FontWeight.bold),
-                        ),
-                      ],
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(t['badge'], style: TextStyle(color: accent, fontSize: 9, fontWeight: FontWeight.bold)),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Range: \$${(p['min'] as num).toInt()}-\$${(p['max'] as num).toInt()}',
-                            style: const TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                        const SizedBox(height: 2),
-                        Text('Cycle: ${p['days']} Days • +\$${(p['ref'] as num).toInt()} Ref',
-                            style: const TextStyle(color: AppConfig.textSecondary, fontSize: 10.5)),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 36,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accent,
-                              foregroundColor: AppConfig.bgNavy,
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            onPressed: () => _openBuyPlanDialog(p),
-                            child: const Text('Activate', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          ),
+                    const SizedBox(height: 10),
+                    Text(t['name'], style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    Text(t['rateLabel'], style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: accent)),
+                    const Spacer(),
+                    Text('Range: ${t['range']}', style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                    const SizedBox(height: 2),
+                    Text('Cycle: 30 Days • ${t['ref']}', style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 38,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: AppConfig.bgNavy,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                      ],
+                        onPressed: () => _openTierAllocations(t),
+                        child: const Text('Activate', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      ),
                     ),
                   ],
                 ),
               );
             },
           ),
-          if (_activePlans.isNotEmpty) ...[
-            const SizedBox(height: 20),
-            const Text('Active Running Vaults', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            ..._activePlans.map((ap) {
-              final streak = int.tryParse('${ap['streak_days'] ?? 1}') ?? 1;
-              final bonus = streak >= 15 ? '+2%' : (streak >= 7 ? '+1%' : 'Base');
+          const SizedBox(height: 22),
+          const Text('Active Running Vaults', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (_loading)
+            const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
+          else if (_activePlans.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('No active vaults running yet. Select a tier above to start daily yield.',
+                    style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+              ),
+            )
+          else
+            ..._activePlans.map((p) {
+              final amt = double.tryParse('${p['amount'] ?? p['principal'] ?? 0}') ?? 0.0;
+              final tierName = (p['plan_tier'] ?? p['tier'] ?? 'Vault').toString();
               return Card(
                 margin: const EdgeInsets.only(bottom: 10),
                 child: ListTile(
-                  leading: const Icon(Icons.bolt, color: AppConfig.emeraldMint),
-                  title: Text('${ap['plan_tier']} • \$${ap['principal']} USDT',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  subtitle: Text('Day ${ap['cycle_day'] ?? 1}/30 • Rate: ${ap['daily_rate']}% ($bonus Streak)',
+                  leading: const Icon(Icons.lock_clock, color: AppConfig.emeraldMint),
+                  title: Text('$tierName Vault • \$${amt.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('Auto-Renew: ${p['auto_renew'] == true ? 'ON' : 'OFF'} • Status: ACTIVE',
                       style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
-                  trailing: const Text('ACTIVE', style: TextStyle(color: AppConfig.emeraldMint, fontWeight: FontWeight.bold, fontSize: 11)),
+                  trailing: TextButton(
+                    onPressed: () => _cancelPlan(p),
+                    child: const Text('Cancel', style: TextStyle(color: AppConfig.coralRed, fontSize: 12)),
+                  ),
                 ),
               );
             }),
-          ],
         ],
+      ),
+    );
+  }
+}
+
+class TierAllocationsScreen extends StatelessWidget {
+  final Map<String, dynamic> tier;
+  final double availableBalance;
+
+  const TierAllocationsScreen({
+    super.key,
+    required this.tier,
+    required this.availableBalance,
+  });
+
+  void _openInspectAndBuySheet(BuildContext context, double amount, int index) {
+    final String name = tier['name'] as String;
+    final double rate = (tier['rate'] as num).toDouble();
+    final Color accent = tier['color'] as Color;
+    final double dailyProfit = amount * rate;
+    final double net30d = dailyProfit * 30;
+    bool autoRenew = false;
+    bool submitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppConfig.cardDark,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('$name Allocation #$index', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(8)),
+                    child: Text('\$${amount.toStringAsFixed(0)} USDT', style: TextStyle(color: accent, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: AppConfig.bgNavy, borderRadius: BorderRadius.circular(12)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Available Wallet Balance: \$${availableBalance.toStringAsFixed(2)} USDT',
+                        style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold)),
+                    const Divider(height: 16),
+                    Text('• Daily Yield: \$${dailyProfit.toStringAsFixed(2)} (${(rate * 100).toStringAsFixed(1)}%/d)',
+                        style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 4),
+                    Text('• 30-Day Net Return: \$${net30d.toStringAsFixed(2)} + \$${amount.toStringAsFixed(0)} Principal',
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    const Text('• Hold Streak Bonus: +1% after Day 7, +2% after Day 15 (Withdraw resets streak)',
+                        style: TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                    const SizedBox(height: 4),
+                    const Text('• Early Exit Rule: Cancel within 30 days refunds principal minus prior profit & 5% fee',
+                        style: TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeColor: accent,
+                title: const Text('Auto-Renew After 30 Days', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                subtitle: const Text('Automatically compound into next 30-day cycle', style: TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                value: autoRenew,
+                onChanged: (v) => setSheet(() => autoRenew = v),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                height: 48,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: accent, foregroundColor: AppConfig.bgNavy),
+                  onPressed: submitting
+                      ? null
+                      : () async {
+                          if (availableBalance < amount) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Insufficient balance! Need \$${amount.toStringAsFixed(0)} USDT.'),
+                                backgroundColor: AppConfig.coralRed,
+                              ),
+                            );
+                            return;
+                          }
+                          setSheet(() => submitting = true);
+                          try {
+                            await ApiClient.postSigned('/plans/activate', {
+                              'tier': name,
+                              'plan_tier': name,
+                              'amount': amount,
+                              'auto_renew': autoRenew,
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text('$name Allocation #$index (\$${amount.toStringAsFixed(0)}) Activated!'),
+                                  backgroundColor: AppConfig.emeraldMint,
+                                ),
+                              );
+                            }
+                          } catch (e) {
+                            if (ctx.mounted) setSheet(() => submitting = false);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
+                              );
+                            }
+                          }
+                        },
+                  child: Text(
+                    submitting ? 'Activating Vault...' : 'Activate $name Allocation #$index',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String name = tier['name'] as String;
+    final double rate = (tier['rate'] as num).toDouble();
+    final Color accent = tier['color'] as Color;
+    final List<double> allocations = List<double>.from(tier['allocations'] as List);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppConfig.cardDark,
+        title: Text('$name Vault • 6 Tiers'),
+      ),
+      body: GridView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: allocations.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          mainAxisExtent: 175,
+        ),
+        itemBuilder: (_, i) {
+          final amt = allocations[i];
+          final net30 = amt * rate * 30;
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppConfig.cardDark,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent.withValues(alpha: 0.45)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('\$${amt.toStringAsFixed(0)}',
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: accent)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(6)),
+                      child: Text('${(rate * 100).toStringAsFixed(1)}%/d',
+                          style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text('$name Allocation #${i + 1}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                const SizedBox(height: 2),
+                Text('30d Net: \$${net30.toStringAsFixed(0)}',
+                    style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                const Spacer(),
+                SizedBox(
+                  width: double.infinity,
+                  height: 34,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent.withValues(alpha: 0.22),
+                      foregroundColor: accent,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    ),
+                    onPressed: () => _openInspectAndBuySheet(context, amt, i + 1),
+                    child: const Text('Inspect & Buy', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
