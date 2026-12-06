@@ -68,21 +68,6 @@ class _HomeTabState extends State<HomeTab> {
       if (mounted) setState(() => _loading = false);
       return;
     }
-    setState(() => _loading = true);
-    try {
-      final results = await Future.wait([
-        ApiClient.fetchUserProfile(),
-        ApiClient.fetchActivePlans(),
-        ApiClient.fetchAllPlansHistory(),
-        ApiClient.fetchDeposits(),
-        ApiClient.fetchWithdrawals(),
-      ]);
-      var prof = results[0] as Map<String, dynamic>?;
-      final authUser = Supabase.instance.client.auth.currentUser;
-      if (authUser != null) {
-        try {
-          final rows = await Supabase.instance.client
-              .from('users')
               .select()
               .or('id.eq.${authUser.id}${authUser.email != null ? ',email.ilike.${authUser.email}' : ''}');
           for (final r in rows) {
