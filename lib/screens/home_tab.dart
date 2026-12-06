@@ -393,8 +393,52 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+  void _openClaimHistoryDialog() async {
+    final uid = Supabase.instance.client.auth.currentUser?.id;
+    if (uid == null) return;
+    final rows = await Supabase.instance.client
+        .from('deposit_claims')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false)
+        .limit(30);
+    final claims = List<Map<String, dynamic>>.from(rows);
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppConfig.cardDark,
+        title: const Text('Submitted Claim History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: claims.isEmpty
+              ? const Center(child: Text('No claims submitted yet.', style: TextStyle(color: AppConfig.textSecondary)))
+              : ListView.builder(
+                  itemCount: claims.length,
+                  itemBuilder: (_, i) {
+                    final c = claims[i];
+                    final st = (c['status'] ?? 'pending').toString();
+                    final col = st == 'approved' ? AppConfig.emeraldMint : (st == 'rejected' ? AppConfig.coralRed : AppConfig.royalGold);
+                    return Card(
+                      color: AppConfig.bgNavy,
+                      child: ListTile(
+                        dense: true,
+                        title: Text('${c['network']} • \$${c['amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text(_formatDateTime(c['created_at']), style: const TextStyle(fontSize: 11)),
+                        trailing: Text(st.toUpperCase(), style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+      ),
+    );
+  }
+
   void _openWithdrawDialog(double availableBal) {
-    if (!_requireAuth()) return;
+  if (!_requireAuth()) return;
     final freezeMsg = SecurityService.checkFreezeError(_profile);
     if (freezeMsg != null) {
       ScaffoldMessenger.of(context).showSnackBar(
