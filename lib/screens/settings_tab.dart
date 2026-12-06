@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
 import 'auth_screen.dart';
+import 'team_tab.dart';
 import 'widgets/community_feed_widgets.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -23,17 +24,30 @@ class _SettingsTabState extends State<SettingsTab> {
   Map<String, dynamic>? _profile;
   bool _checkingUpdate = false;
 
+  static const List<String> _allCountries = [
+    'Afghanistan', 'Albania', 'Algeria', 'Argentina', 'Australia', 'Austria', 'Azerbaijan',
+    'Bahrain', 'Bangladesh', 'Belgium', 'Brazil', 'Canada', 'China', 'Denmark', 'Egypt',
+    'Finland', 'France', 'Germany', 'Greece', 'Hong Kong', 'India', 'Indonesia', 'Iran',
+    'Iraq', 'Ireland', 'Italy', 'Japan', 'Jordan', 'Kazakhstan', 'Kenya', 'Kuwait',
+    'Lebanon', 'Malaysia', 'Maldives', 'Mexico', 'Morocco', 'Nepal', 'Netherlands',
+    'New Zealand', 'Nigeria', 'Norway', 'Oman', 'Pakistan', 'Palestine', 'Philippines',
+    'Poland', 'Portugal', 'Qatar', 'Russia', 'Saudi Arabia', 'Singapore', 'South Africa',
+    'South Korea', 'Spain', 'Sri Lanka', 'Sweden', 'Switzerland', 'Syria', 'Taiwan',
+    'Thailand', 'Turkey', 'Ukraine', 'United Arab Emirates (UAE)', 'United Kingdom (UK)',
+    'United States (USA)', 'Uzbekistan', 'Vietnam', 'Yemen'
+  ];
+
   static const List<String> _tenRules = [
-    '1. Principal-Only Profit: Daily returns & Hold Bonuses calculate strictly on original invested principal (no compounding).',
-    '2. Hold Bonus & Streak Reset: +1% after Day 7, +2% after Day 15. Withdrawing profit resets ONLY that plan streak to Day 1.',
-    '3. Early Plan Cancellation: Within 30 days refunds remaining principal minus prior profit & 5% fee. Post-Day 30 rollover has 0% fee.',
-    '4. Idle Deposit 72h Rule: Uninvested Deposit Wallet funds require a 72-hour hold before withdrawal.',
-    '5. Network Fee Policy: TRC20 +\$1.00, BEP20 +\$0.00 + unique micro-cent tag; 19 on-chain confirmations required.',
-    '6. 24h Deposit Claim: Screenshot claims must be submitted within 24h; images auto-delete upon Admin resolution.',
-    '7. 7-Day Referral Lock: Partner bonuses unlock after referred user completes 7 active plan days without cancelling.',
-    '8. Minimum Withdrawal: \$50.00 minimum, 1 request per 24 hours, protected by Biometrics + PIN + 2FA.',
-    '9. Security Freeze Locks: Password/PIN reset triggers 48h lock; new device or wallet change triggers 24h freeze.',
-    '10. Zero-Retention KYC: Encrypted KYC images permanently delete upon approval; irreversible SHA-256 hash retained.',
+    '1. Principal-Only Profit: Daily returns calculate strictly on original invested principal.',
+    '2. Hold Bonus: +1% after Day 7, +2% after Day 15. Withdrawing profit resets streak to Day 1.',
+    '3. Early Plan Cancellation: Within 30 days refunds principal minus prior profit & 5% fee.',
+    '4. Idle Deposit 72h Rule: Uninvested Deposit Wallet funds require a 72-hour hold.',
+    '5. Network Fee Policy: TRC20 +\$1.00, BEP20 +\$0.00 + micro-cent tag.',
+    '6. 24h Deposit Claim: Screenshot claims must be submitted within 24h.',
+    '7. 7-Day Referral Lock: Partner bonuses unlock after 7 active plan days.',
+    '8. Minimum Withdrawal: \$50.00 minimum, 1 request per 24 hours.',
+    '9. Security Freeze Locks: Password/PIN reset triggers 48h lock.',
+    '10. Zero-Retention KYC: Encrypted KYC images delete upon approval.',
   ];
 
   @override
@@ -53,7 +67,6 @@ class _SettingsTabState extends State<SettingsTab> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _load());
     return false;
   }
-
   Future<bool> _verifyIdImageWithAi(XFile file) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
@@ -61,21 +74,58 @@ class _SettingsTabState extends State<SettingsTab> {
       final recognized = await recognizer.processImage(input);
       final txt = recognized.text.toUpperCase();
       final digits = RegExp(r'\d').allMatches(txt).length;
-      final hasIdKeyword = txt.contains('IDENTITY') ||
-          txt.contains('NATIONAL') ||
-          txt.contains('PAKISTAN') ||
-          txt.contains('PASSPORT') ||
-          txt.contains('CARD') ||
-          txt.contains('REPUBLIC') ||
-          txt.contains('DATE OF BIRTH') ||
-          txt.contains('LICENSE') ||
-          txt.contains('EMIRATES') ||
-          txt.contains('KINGDOM') ||
-          txt.contains('STATES');
-      return digits >= 6 && (hasIdKeyword || txt.length >= 25);
+      return digits >= 6 && txt.length >= 20;
     } finally {
       await recognizer.close();
     }
+  }
+
+  Future<String?> _pickCountryWithSearch(BuildContext context, String current) async {
+    String query = '';
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSearch) {
+          final filtered = _allCountries.where((c) => c.toLowerCase().contains(query.toLowerCase())).toList();
+          return AlertDialog(
+            backgroundColor: AppConfig.cardDark,
+            title: const Text('Select Issuing Country', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 360,
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: 'Search country name...',
+                      prefixIcon: Icon(Icons.search, color: AppConfig.emeraldMint),
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (val) => setSearch(() => query = val),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final country = filtered[i];
+                        return ListTile(
+                          dense: true,
+                          title: Text(country, style: TextStyle(color: country == current ? AppConfig.emeraldMint : Colors.white)),
+                          onTap: () => Navigator.pop(ctx, country),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
   Future<void> _openSmartCameraKycDialog() async {
     if (!_requireAuth()) return;
@@ -98,84 +148,57 @@ class _SettingsTabState extends State<SettingsTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Select your Country and scan Front & Back of your Government ID. On-device AI verifies authenticity instantly.',
+                'Select your Country and scan Front & Back of your Government ID.',
                 style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                value: selectedCountry,
-                dropdownColor: AppConfig.bgNavy,
-                decoration: const InputDecoration(labelText: 'Issuing Country', isDense: true, border: OutlineInputBorder()),
-                items: const [
-                  DropdownMenuItem(value: 'Pakistan', child: Text('Pakistan')),
-                  DropdownMenuItem(value: 'UAE', child: Text('United Arab Emirates (UAE)')),
-                  DropdownMenuItem(value: 'UK & Europe', child: Text('UK & Europe')),
-                  DropdownMenuItem(value: 'United States', child: Text('United States')),
-                  DropdownMenuItem(value: 'Global', child: Text('Other International')),
-                ],
-                onChanged: (v) => setDlg(() => selectedCountry = v!),
+              InkWell(
+                onTap: () async {
+                  final picked = await _pickCountryWithSearch(ctx, selectedCountry);
+                  if (picked != null) setDlg(() => selectedCountry = picked);
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    labelText: 'Issuing Country (Tap to Search)',
+                    isDense: true,
+                    border: OutlineInputBorder(),
+                    suffixIcon: Icon(Icons.search, color: AppConfig.emeraldMint),
+                  ),
+                  child: Text(selectedCountry, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                ),
               ),
               const SizedBox(height: 12),
-              if (scanError != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  margin: const EdgeInsets.only(bottom: 10),
-                  decoration: BoxDecoration(
-                    color: AppConfig.coralRed.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppConfig.coralRed),
-                  ),
-                  child: Text(scanError!, style: const TextStyle(color: AppConfig.coralRed, fontSize: 11, fontWeight: FontWeight.w600)),
+              if (scanError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(scanError!, style: const TextStyle(color: AppConfig.coralRed, fontSize: 11)),
                 ),
-              ],
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  side: BorderSide(color: frontImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                ),
                 onPressed: () async {
                   final img = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
                   if (img == null) return;
                   final valid = await _verifyIdImageWithAi(img);
                   setDlg(() {
-                    if (valid) {
-                      frontImg = img;
-                      scanError = null;
-                    } else {
-                      frontImg = null;
-                      scanError = 'Invalid Front ID! Please scan a real, clear Government ID card.';
-                    }
+                    frontImg = valid ? img : null;
+                    scanError = valid ? null : 'Invalid Front ID! Scan a clear ID card.';
                   });
                 },
-                icon: Icon(frontImg != null ? Icons.check_circle : Icons.camera_alt,
-                    color: frontImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                label: Text(frontImg != null ? 'Front ID AI-Verified ✓' : '1. Scan Front of ID Card',
-                    style: TextStyle(color: frontImg != null ? AppConfig.emeraldMint : Colors.white)),
+                icon: Icon(frontImg != null ? Icons.check_circle : Icons.camera_alt, color: AppConfig.emeraldMint),
+                label: Text(frontImg != null ? 'Front ID Verified ✓' : '1. Scan Front of ID Card'),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  side: BorderSide(color: backImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                ),
                 onPressed: () async {
                   final img = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
                   if (img == null) return;
                   final valid = await _verifyIdImageWithAi(img);
                   setDlg(() {
-                    if (valid) {
-                      backImg = img;
-                      scanError = null;
-                    } else {
-                      backImg = null;
-                      scanError = 'Invalid Back ID! Please scan the back side of your ID card.';
-                    }
+                    backImg = valid ? img : null;
+                    scanError = valid ? null : 'Invalid Back ID! Scan the back of your ID.';
                   });
                 },
-                icon: Icon(backImg != null ? Icons.check_circle : Icons.camera_alt,
-                    color: backImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                label: Text(backImg != null ? 'Back ID AI-Verified ✓' : '2. Scan Back of ID Card',
-                    style: TextStyle(color: backImg != null ? AppConfig.emeraldMint : Colors.white)),
+                icon: Icon(backImg != null ? Icons.check_circle : Icons.camera_alt, color: AppConfig.emeraldMint),
+                label: Text(backImg != null ? 'Back ID Verified ✓' : '2. Scan Back of ID Card'),
               ),
             ],
           ),
@@ -202,25 +225,11 @@ class _SettingsTabState extends State<SettingsTab> {
 
                         if (ctx.mounted) Navigator.pop(ctx);
                         await _load();
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('AI KYC Verified ($selectedCountry)! Local Bank Rails Unlocked.'),
-                              backgroundColor: AppConfig.emeraldMint,
-                            ),
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
-                          );
-                        }
                       } finally {
                         if (ctx.mounted) setDlg(() => verifying = false);
                       }
                     },
-              child: Text(verifying ? 'Verifying...' : 'Complete Verification', style: const TextStyle(fontWeight: FontWeight.bold)),
+              child: Text(verifying ? 'Verifying...' : 'Complete Verification'),
             ),
           ],
         ),
@@ -268,13 +277,8 @@ class _SettingsTabState extends State<SettingsTab> {
                   'usdt_address': addrCtrl.text.trim(),
                 }).eq('id', uid);
                 await _load();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Withdrawal Wallet Saved!'), backgroundColor: AppConfig.emeraldMint),
-                  );
-                }
               },
-              child: const Text('Save Wallet', style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text('Save Wallet'),
             ),
           ],
         ),
@@ -291,28 +295,18 @@ class _SettingsTabState extends State<SettingsTab> {
           .eq('key', 'app_release')
           .maybeSingle();
       final rel = (row != null && row['value'] is Map) ? Map<String, dynamic>.from(row['value']) : {};
-      final latestVer = (rel['latest_version'] ?? AppConfig.appVersion).toString();
-      final apkUrl = (rel['apk_url'] ?? '').toString().trim();
-      final notes = (rel['notes'] ?? 'Institutional Security, Live Chat & Vault Engine Upgrade.').toString();
-
       if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => AppUpdateScreen(
             currentVersion: AppConfig.appVersion,
-            latestVersion: latestVer,
-            apkUrl: apkUrl,
-            notes: notes,
+            latestVersion: (rel['latest_version'] ?? AppConfig.appVersion).toString(),
+            apkUrl: (rel['apk_url'] ?? '').toString().trim(),
+            notes: (rel['notes'] ?? 'Institutional Security Upgrade.').toString(),
           ),
         ),
       );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
-        );
-      }
     } finally {
       if (mounted) setState(() => _checkingUpdate = false);
     }
@@ -337,7 +331,6 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final loggedIn = ApiClient.isLoggedIn;
@@ -363,11 +356,28 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 14),
         Card(
           child: ListTile(
+            leading: const Icon(Icons.groups, color: AppConfig.emeraldMint),
+            title: const Text('My Team & Referral Rewards', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('View partner network, invite link & referral wallet', style: TextStyle(fontSize: 12)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: AppBar(backgroundColor: AppConfig.cardDark, title: const Text('Team & Referral Rewards')),
+                  body: const TeamTab(),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Card(
+          child: ListTile(
             leading: Icon(isVerified ? Icons.verified_user : Icons.camera_alt_outlined,
                 color: isVerified ? AppConfig.emeraldMint : AppConfig.royalGold),
             title: const Text('Identity & AI Camera KYC', style: TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-              isVerified ? 'Verified ($kycCountry • SHA-256 Compliant)' : 'Unverified • Scan Front & Back ID to unlock banks',
+              isVerified ? 'Verified ($kycCountry • SHA-256)' : 'Unverified • Scan ID to unlock banks',
               style: TextStyle(fontSize: 12, color: isVerified ? AppConfig.emeraldMint : AppConfig.textSecondary),
             ),
             trailing: isVerified ? const Icon(Icons.check_circle, color: AppConfig.emeraldMint) : const Icon(Icons.chevron_right),
@@ -379,14 +389,14 @@ class _SettingsTabState extends State<SettingsTab> {
             leading: const Icon(Icons.account_balance, color: AppConfig.royalGold),
             title: Text('$kycCountry Banks & Digital Wallets', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-              localBank.isNotEmpty ? 'Bound: $localBank ($localAcc)' : (isVerified ? 'Tap to bind your $kycCountry bank or wallet' : 'Complete KYC first to unlock $kycCountry banks'),
+              localBank.isNotEmpty ? 'Active: $localBank ($localAcc)' : 'Manage wallets, banks & local payouts',
               style: const TextStyle(fontSize: 12),
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () async {
               if (!isVerified) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please complete Camera KYC first to unlock your country banks.'), backgroundColor: AppConfig.royalGold),
+                  const SnackBar(content: Text('Please complete KYC first.'), backgroundColor: AppConfig.royalGold),
                 );
                 return;
               }
@@ -411,7 +421,7 @@ class _SettingsTabState extends State<SettingsTab> {
           child: ListTile(
             leading: const Icon(Icons.system_update, color: AppConfig.royalGold),
             title: const Text('Update App', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(_checkingUpdate ? 'Checking server...' : 'Installed: v${AppConfig.appVersion} • Tap to check & install'),
+            subtitle: Text(_checkingUpdate ? 'Checking...' : 'Installed: v${AppConfig.appVersion}'),
             trailing: const Icon(Icons.arrow_forward_ios, size: 16, color: AppConfig.emeraldMint),
             onTap: _checkingUpdate ? null : _openUpdateCenter,
           ),
@@ -419,7 +429,7 @@ class _SettingsTabState extends State<SettingsTab> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.gavel_outlined, color: AppConfig.emeraldMint),
-            title: const Text('All 10 Institutional Rules & Policies'),
+            title: const Text('All 10 Institutional Rules'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _showRulesDialog,
           ),
@@ -427,84 +437,100 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 16),
         if (!loggedIn)
           ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppConfig.emeraldMint,
-              foregroundColor: AppConfig.bgNavy,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
+            style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _load()),
             icon: const Icon(Icons.login),
-            label: const Text('Sign In / Create Account', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: const Text('Sign In / Create Account'),
           )
         else
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppConfig.coralRed),
-              foregroundColor: AppConfig.coralRed,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-            ),
+            style: OutlinedButton.styleFrom(side: const BorderSide(color: AppConfig.coralRed), foregroundColor: AppConfig.coralRed),
             onPressed: () async {
               await Supabase.instance.client.auth.signOut();
               if (mounted) setState(() => _profile = null);
             },
             icon: const Icon(Icons.logout),
-            label: const Text('Sign Out Securely', style: TextStyle(fontWeight: FontWeight.bold)),
+            label: const Text('Sign Out Securely'),
           ),
       ],
     );
   }
 }
-class CountryBankBindingScreen extends StatelessWidget {
+class CountryBankBindingScreen extends StatefulWidget {
   final String country;
   final Map<String, dynamic>? profile;
 
   const CountryBankBindingScreen({super.key, required this.country, this.profile});
 
-  static const Map<String, List<Map<String, String>>> _countryRails = {
-    'Pakistan': [
-      {'name': 'JazzCash Mobile Wallet', 'type': 'Digital Wallet • Instant Raast'},
-      {'name': 'EasyPaisa Digital Bank', 'type': 'Digital Wallet • Raast ID'},
-      {'name': 'SadaPay', 'type': 'Neo-Bank • Instant IBAN'},
-      {'name': 'NayaPay', 'type': 'Digital Wallet • Raast / IBAN'},
-      {'name': 'Meezan Bank', 'type': 'Islamic Commercial Bank • IBAN'},
-      {'name': 'HBL (Habib Bank)', 'type': 'Commercial Bank • IBAN'},
-    ],
-    'UAE': [
-      {'name': 'Emirates NBD', 'type': 'Tier-1 UAE Bank • IBAN'},
-      {'name': 'Mashreq Neo', 'type': 'Digital Bank • Instant UAEFTS'},
-      {'name': 'ADCB & Wio Bank', 'type': 'Commercial & Business Bank'},
-    ],
-    'UK & Europe': [
-      {'name': 'Revolut', 'type': 'Multi-Currency Digital Bank'},
-      {'name': 'Wise (TransferWise)', 'type': 'SEPA / Faster Payments'},
-      {'name': 'Monzo & Barclays', 'type': 'UK Clearing Bank'},
-    ],
-    'United States': [
-      {'name': 'JPMorgan Chase', 'type': 'ACH / FedWire Routing'},
-      {'name': 'Bank of America', 'type': 'Commercial Bank Account'},
-      {'name': 'Zelle / Venmo', 'type': 'Instant US Payment Rail'},
-    ],
-    'Global': [
-      {'name': 'Binance Pay UID', 'type': 'Global Instant Settlement'},
-      {'name': 'Bybit / OKX UID', 'type': 'Global Exchange Rail'},
-    ],
+  @override
+  State<CountryBankBindingScreen> createState() => _CountryBankBindingScreenState();
+}
+
+class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
+  bool _showBanks = false;
+  Map<String, dynamic> _savedAccounts = {};
+
+  static const List<Map<String, String>> _pkWallets = [
+    {'name': 'JazzCash Mobile Wallet', 'type': 'Digital Wallet • Instant Raast'},
+    {'name': 'EasyPaisa Digital Bank', 'type': 'Digital Wallet • Raast ID'},
+    {'name': 'SadaPay', 'type': 'Neo-Bank • Instant IBAN'},
+    {'name': 'NayaPay', 'type': 'Digital Wallet • Raast / IBAN'},
+  ];
+
+  static const List<Map<String, String>> _pkBanks = [
+    {'name': 'Meezan Bank', 'type': 'Islamic Commercial Bank • IBAN'},
+    {'name': 'HBL (Habib Bank)', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'UBL (United Bank Limited)', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'Bank Alfalah', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'Allied Bank (ABL)', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'MCB Bank', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'Faysal Bank', 'type': 'Islamic Bank • IBAN'},
+    {'name': 'Askari Bank', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'Bank Al Habib', 'type': 'Commercial Bank • IBAN'},
+    {'name': 'Standard Chartered Pakistan', 'type': 'International Bank • IBAN'},
+  ];
+
+  static const Map<String, Map<String, dynamic>> _countryRates = {
+    'Pakistan': {'currency': 'PKR', 'rate': 282.50},
+    'United Arab Emirates (UAE)': {'currency': 'AED', 'rate': 3.67},
+    'United Kingdom (UK)': {'currency': 'GBP', 'rate': 0.79},
+    'United States (USA)': {'currency': 'USD', 'rate': 1.00},
+    'Saudi Arabia': {'currency': 'SAR', 'rate': 3.75},
+    'India': {'currency': 'INR', 'rate': 84.20},
   };
 
-  void _bindBank(BuildContext context, String bankName) {
-    final titleCtrl = TextEditingController(text: (profile?['local_account_title'] ?? '').toString());
-    final accCtrl = TextEditingController(text: (profile?['local_account_number'] ?? '').toString());
+  @override
+  void initState() {
+    super.initState();
+    final raw = widget.profile?['saved_bank_accounts'];
+    if (raw is Map) {
+      _savedAccounts = Map<String, dynamic>.from(raw);
+    } else if (raw is String && raw.isNotEmpty) {
+      try {
+        _savedAccounts = Map<String, dynamic>.from(jsonDecode(raw));
+      } catch (_) {}
+    }
+  }
+
+  void _bindAccountDialog(String methodName) {
+    final existing = _savedAccounts[methodName] is Map ? Map<String, dynamic>.from(_savedAccounts[methodName]) : {};
+    final titleCtrl = TextEditingController(text: (existing['title'] ?? '').toString());
+    final accCtrl = TextEditingController(text: (existing['account'] ?? '').toString());
+    final ibanCtrl = TextEditingController(text: (existing['iban'] ?? '').toString());
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppConfig.cardDark,
-        title: Text('Link $bankName'),
+        title: Text('Setup $methodName'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Account Holder Full Name')),
             const SizedBox(height: 10),
-            TextField(controller: accCtrl, decoration: const InputDecoration(labelText: 'Account / IBAN / Mobile Number')),
+            TextField(controller: accCtrl, decoration: const InputDecoration(labelText: 'Account / Mobile Number')),
+            const SizedBox(height: 10),
+            TextField(controller: ibanCtrl, decoration: const InputDecoration(labelText: 'IBAN Number (Optional)')),
           ],
         ),
         actions: [
@@ -515,219 +541,227 @@ class CountryBankBindingScreen extends StatelessWidget {
               final uid = Supabase.instance.client.auth.currentUser?.id;
               if (uid == null || titleCtrl.text.trim().isEmpty || accCtrl.text.trim().isEmpty) return;
               Navigator.pop(ctx);
+
+              final updatedMap = Map<String, dynamic>.from(_savedAccounts);
+              updatedMap[methodName] = {
+                'title': titleCtrl.text.trim(),
+                'account': accCtrl.text.trim(),
+                'iban': ibanCtrl.text.trim(),
+              };
+
               await Supabase.instance.client.from('users').update({
-                'local_bank_name': bankName,
+                'local_bank_name': methodName,
                 'local_account_title': titleCtrl.text.trim(),
                 'local_account_number': accCtrl.text.trim(),
+                'saved_bank_accounts': updatedMap,
               }).eq('id', uid);
-              if (context.mounted) {
-                Navigator.pop(context);
+
+              if (mounted) {
+                setState(() => _savedAccounts = updatedMap);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('$bankName Linked Successfully!'), backgroundColor: AppConfig.emeraldMint),
+                  SnackBar(content: Text('$methodName Saved!'), backgroundColor: AppConfig.emeraldMint),
                 );
               }
             },
-            child: const Text('Save & Link', style: TextStyle(fontWeight: FontWeight.bold)),
+            child: const Text('Save Account'),
           ),
         ],
       ),
     );
   }
+  void _withdrawLocalDialog(String methodName, Map<String, dynamic> details) {
+    final amtCtrl = TextEditingController();
+    final rateInfo = _countryRates[widget.country] ?? {'currency': 'USD', 'rate': 1.00};
+    final curr = rateInfo['currency'] as String;
+    final rate = (rateInfo['rate'] as num).toDouble();
+    final availBal = double.tryParse('${widget.profile?['deposit_balance'] ?? 0}') ?? 0.0;
 
-  @override
-  Widget build(BuildContext context) {
-    final list = _countryRails[country] ?? _countryRails['Global']!;
-
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppConfig.cardDark,
-        title: Text('$country Banks & Wallets'),
-      ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: list.length,
-        itemBuilder: (_, i) {
-          final item = list[i];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: ListTile(
-              leading: const Icon(Icons.account_balance, color: AppConfig.royalGold),
-              title: Text(item['name']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-              subtitle: Text(item['type']!, style: const TextStyle(fontSize: 12)),
-              trailing: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-                onPressed: () => _bindBank(context, item['name']!),
-                child: const Text('Connect', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-              ),
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlg) {
+          final usdt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+          final localTotal = usdt * rate;
+          return AlertDialog(
+            backgroundColor: AppConfig.cardDark,
+            title: Text('Withdraw to $methodName'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Available Balance: \$${availBal.toStringAsFixed(2)} USDT',
+                    style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Text('${details['title']} (${details['account']})',
+                    style: const TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: amtCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'USDT Amount to Withdraw', border: OutlineInputBorder()),
+                  onChanged: (_) => setDlg(() {}),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: AppConfig.bgNavy, borderRadius: BorderRadius.circular(10)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('1 USDT = $rate $curr', style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                      Text('${localTotal.toStringAsFixed(2)} $curr',
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppConfig.royalGold)),
+                    ],
+                  ),
+                ),
+              ],
             ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
+                onPressed: () async {
+                  if (usdt <= 0 || usdt > availBal) return;
+                  Navigator.pop(ctx);
+                  try {
+                    await ApiClient.postSigned('/withdrawal/request', {
+                      'network': 'LOCAL_${curr.toUpperCase()}',
+                      'wallet_address': '$methodName | ${details['title']} | ${details['account']} (${localTotal.toStringAsFixed(2)} $curr)',
+                      'gross_amount': usdt,
+                      'source': 'deposit',
+                    });
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Payout of ${localTotal.toStringAsFixed(2)} $curr Submitted!'), backgroundColor: AppConfig.emeraldMint),
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Confirm Withdraw'),
+              ),
+            ],
           );
         },
       ),
     );
   }
+  Widget _buildAccountCard(Map<String, String> item) {
+    final name = item['name']!;
+    final saved = _savedAccounts[name] is Map ? Map<String, dynamic>.from(_savedAccounts[name]) : null;
+    final hasSaved = saved != null && (saved['account'] ?? '').toString().isNotEmpty;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.account_balance, color: AppConfig.royalGold),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      Text(
+                        hasSaved ? '${saved['title']} • ${saved['account']}' : item['type']!,
+                        style: TextStyle(fontSize: 12, color: hasSaved ? AppConfig.emeraldMint : AppConfig.textSecondary),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _bindAccountDialog(name),
+                  child: Text(hasSaved ? 'Edit' : 'Connect', style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+            if (hasSaved) ...[
+              const Divider(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
+                  onPressed: () => _withdrawLocalDialog(name, saved),
+                  icon: const Icon(Icons.payments_outlined, size: 18),
+                  label: Text('Withdraw USDT to $name', style: const TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isPk = widget.country == 'Pakistan';
+
+    return Scaffold(
+      appBar: AppBar(backgroundColor: AppConfig.cardDark, title: Text('${widget.country} Banks & Wallets')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (isPk) ...[
+            const Text('Digital Mobile Wallets', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppConfig.royalGold)),
+            const SizedBox(height: 10),
+            ..._pkWallets.map(_buildAccountCard),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), side: const BorderSide(color: AppConfig.royalGold)),
+              onPressed: () => setState(() => _showBanks = !_showBanks),
+              icon: Icon(_showBanks ? Icons.keyboard_arrow_up : Icons.account_balance, color: AppConfig.royalGold),
+              label: Text(_showBanks ? 'Hide Commercial Banks' : 'Select Commercial Banks', style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold)),
+            ),
+            if (_showBanks) ...[const SizedBox(height: 12), ..._pkBanks.map(_buildAccountCard)],
+          ] else ...[
+            _buildAccountCard({'name': '${widget.country} Local Bank Account', 'type': 'Local IBAN / Wire Transfer'}),
+            _buildAccountCard({'name': 'Binance Pay / Global UID', 'type': 'Instant USDT Rail'}),
+          ],
+        ],
+      ),
+    );
+  }
 }
-class AppUpdateScreen extends StatefulWidget {
+
+class AppUpdateScreen extends StatelessWidget {
   final String currentVersion;
   final String latestVersion;
   final String apkUrl;
   final String notes;
 
-  const AppUpdateScreen({
-    super.key,
-    required this.currentVersion,
-    required this.latestVersion,
-    required this.apkUrl,
-    required this.notes,
-  });
-
-  @override
-  State<AppUpdateScreen> createState() => _AppUpdateScreenState();
-}
-
-class _AppUpdateScreenState extends State<AppUpdateScreen> {
-  bool _downloading = false;
-  double _progress = 0.0;
-  String _status = '';
-
-  Future<void> _downloadAndInstall() async {
-    if (widget.apkUrl.isEmpty || widget.latestVersion == widget.currentVersion) {
-      setState(() {
-        _status = 'You are already running the latest official release (v${widget.currentVersion}). No newer update published.';
-      });
-      return;
-    }
-
-    setState(() {
-      _downloading = true;
-      _progress = 0.0;
-      _status = 'Connecting to Aurex Release Server...';
-    });
-
-    try {
-      final dir = await getTemporaryDirectory();
-      final savePath = '${dir.path}/aurex_update_${widget.latestVersion}.apk';
-
-      await Dio().download(
-        widget.apkUrl,
-        savePath,
-        onReceiveProgress: (received, total) {
-          if (total > 0 && mounted) {
-            setState(() {
-              _progress = received / total;
-              final pct = (_progress * 100).toStringAsFixed(0);
-              _status = 'Downloading Update... $pct%';
-            });
-          }
-        },
-      );
-
-      if (mounted) {
-        setState(() {
-          _progress = 1.0;
-          _status = 'Download 100% Complete! Launching Android Installer...';
-        });
-      }
-
-      await OpenFilex.open(savePath, type: 'application/vnd.android.package-archive');
-    } catch (e) {
-      if (mounted) {
-        setState(() => _status = 'Download error: $e');
-      }
-    } finally {
-      if (mounted) setState(() => _downloading = false);
-    }
-  }
+  const AppUpdateScreen({super.key, required this.currentVersion, required this.latestVersion, required this.apkUrl, required this.notes});
 
   @override
   Widget build(BuildContext context) {
-    final pctText = '${(_progress * 100).toStringAsFixed(0)}%';
-    final hasNew = widget.latestVersion != widget.currentVersion && widget.apkUrl.isNotEmpty;
-
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: AppConfig.cardDark,
-        title: const Text('Aurex OTA Update Center'),
-      ),
+      appBar: AppBar(backgroundColor: AppConfig.cardDark, title: const Text('Aurex OTA Update Center')),
       body: Padding(
         padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: AppConfig.cardDark,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppConfig.royalGold.withOpacity(0.5)),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.verified_user, size: 54, color: AppConfig.emeraldMint),
-                  const SizedBox(height: 12),
-                  Text(
-                    hasNew ? 'New Update Available: v${widget.latestVersion}' : 'Aurex Institutional v${widget.currentVersion}',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Text('Installed Version: v${widget.currentVersion}', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 13)),
-                  const Divider(height: 28),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Release Notes:\n${widget.notes}', style: const TextStyle(fontSize: 13, height: 1.4)),
-                  ),
-                ],
-              ),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.verified_user, size: 50, color: AppConfig.emeraldMint),
+                const SizedBox(height: 10),
+                Text('Version v$currentVersion (Latest: v$latestVersion)', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Text(notes, style: const TextStyle(fontSize: 12)),
+              ],
             ),
-            const SizedBox(height: 20),
-            if (_status.isNotEmpty) ...[
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 14),
-                decoration: BoxDecoration(
-                  color: AppConfig.emeraldMint.withOpacity(0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.5)),
-                ),
-                child: Text(_status, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.w600)),
-              ),
-            ],
-            if (_downloading || _progress > 0) ...[
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('OTA Package Progress', style: TextStyle(fontSize: 12, color: AppConfig.textSecondary)),
-                  Text(pctText, style: const TextStyle(color: AppConfig.royalGold, fontSize: 16, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: LinearProgressIndicator(
-                  value: _progress,
-                  minHeight: 12,
-                  backgroundColor: AppConfig.cardDark,
-                  color: AppConfig.emeraldMint,
-                ),
-              ),
-              const SizedBox(height: 20),
-            ],
-            SizedBox(
-              height: 54,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppConfig.emeraldMint,
-                  foregroundColor: AppConfig.bgNavy,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                ),
-                onPressed: _downloading ? null : _downloadAndInstall,
-                icon: const Icon(Icons.system_update_alt),
-                label: Text(
-                  _downloading ? 'Downloading $pctText...' : (hasNew ? 'Download & Install v${widget.latestVersion}' : 'Check & Verify Update'),
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
