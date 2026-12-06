@@ -15,7 +15,6 @@ class SecurityService {
 
   static final _algorithm = Ecdsa.p256(Sha256());
 
-  // 1. Generate Hardware-Backed Device Fingerprint (Max 2 Accounts/Device)
   static Future<String> getDeviceFingerprint() async {
     final deviceInfo = DeviceInfoPlugin();
     String rawId = 'unknown_device';
@@ -26,7 +25,6 @@ class SecurityService {
     return sha256.convert(utf8.encode(rawId)).toString();
   }
 
-  // 2. Ensure Device ECDSA P-256 Keypair Exists & Return Base64 SPKI Public Key
   static Future<String> getOrCreatePublicKeySpki() async {
     final existingPub = await _storage.read(key: _pubKeyStorageKey);
     final existingPriv = await _storage.read(key: _privKeyStorageKey);
@@ -38,7 +36,6 @@ class SecurityService {
     final extracted = await keyPair.extract();
     final pubKey = await keyPair.extractPublicKey();
 
-    // Encode P-256 uncompressed point (0x04 || X || Y) inside standard SPKI DER header
     final spkiHeader = <int>[
       0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02,
       0x01, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03,
@@ -53,7 +50,6 @@ class SecurityService {
     return pubSpkiB64;
   }
 
-  // 3. Cryptographically Sign JSON Payload Before Sending to Cloudflare Worker
   static Future<String> signPayload(String rawJsonBody) async {
     final privB64 = await _storage.read(key: _privKeyStorageKey);
     final pubSpkiB64 = await _storage.read(key: _pubKeyStorageKey);
@@ -79,14 +75,26 @@ class SecurityService {
     return base64Encode(signature.bytes);
   }
 
-  // 4. Biometric Verification (Fingerprint / Face Unlock before Withdrawal)
   static Future<bool> authenticateBiometrics() async {
     final auth = LocalAuthentication();
     final canCheck = await auth.canCheckBiometrics || await auth.isDeviceSupported();
-    if (!canCheck) return true; // Fallback if device lacks biometric hardware
+    if (!canCheck) return true;
     return auth.authenticate(
-      localizedReason: 'Verify identity to authorize Aurex financial action',
+      localizedReason: 'Verify identity to authorize Aurex withdrawal',
       options: const AuthenticationOptions(biometricOnly: false, stickyAuth: true),
     );
+  }
+
+  static String? checkFreezeError(Map<String, dynamic>? profile) {
+    final raw = profile?['withdraw_frozen_until'];
+    if (raw == null) return null;
+    final until = DateTime.tryParse(raw.toString());
+    if (until != null && until.isAfter(DateTime.now())) {
+      final diff = until.difference(DateTime.now());
+      final hrs = diff.inHours;
+      final mins = diff.inMinutes % 60;
+      return 'Security Freeze Active: Withdrawals locked for ${hrs}h ${mins}m due to recent password/wallet change.';
+    }
+    return null;
   }
 }
