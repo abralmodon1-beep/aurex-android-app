@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -23,11 +24,41 @@ class _HomeTabState extends State<HomeTab> {
   List<Map<String, dynamic>> _deposits = [];
   List<Map<String, dynamic>> _withdrawals = [];
   bool _loading = true;
+  Timer? _liveProfitTimer;
 
   @override
   void initState() {
     super.initState();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    _liveProfitTimer?.cancel();
+    super.dispose();
+  }
+
+  void _startLiveTicker() {
+    _liveProfitTimer?.cancel();
+    _liveProfitTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && _plans.isNotEmpty) setState(() {});
+    });
+  }
+
+  double _calculateLiveAccruedProfit() {
+    double liveAccrued = 0.0;
+    final now = DateTime.now();
+    for (final p in _plans) {
+      final principal = double.tryParse('${p['principal'] ?? 0}') ?? 0.0;
+      final streak = int.tryParse('${p['streak_days'] ?? 1}') ?? 1;
+      final bonus = streak >= 15 ? 2.0 : (streak >= 7 ? 1.0 : 0.0);
+      final rate = (double.tryParse('${p['daily_rate'] ?? 3}') ?? 3.0) + bonus;
+      final dailyProfit = principal * (rate / 100.0);
+      final lastPayout = DateTime.tryParse('${p['last_payout_at'] ?? p['created_at'] ?? ''}') ?? now;
+      final elapsedSeconds = now.difference(lastPayout).inSeconds.clamp(0, 86400);
+      liveAccrued += dailyProfit * (elapsedSeconds / 86400.0);
+    }
+    return liveAccrued;
   }
 
   Future<void> _loadData() async {
@@ -54,7 +85,10 @@ class _HomeTabState extends State<HomeTab> {
         });
       }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        _startLiveTicker();
+      }
     }
   }
 
@@ -238,10 +272,8 @@ class _HomeTabState extends State<HomeTab> {
                     IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                   ],
                 ),
-                const Text(
-                  'Submit uncredited transfer proof within 24 hours.',
-                  style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
-                ),
+                const Text('Submit uncredited transfer proof within 24 hours.',
+                    style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   value: net,
@@ -445,7 +477,6 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
   void _openProfitToWalletDialog(double profitBal) {
     if (!_requireAuth()) return;
     final ctrl = TextEditingController();
@@ -552,6 +583,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+
   Map<String, dynamic>? _getDepositBanner() {
     for (final d in _deposits) {
       final st = (d['status'] ?? '').toString().toLowerCase();
@@ -567,14 +599,14 @@ class _HomeTabState extends State<HomeTab> {
     }
     return null;
   }
-
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator(color: AppConfig.emeraldMint));
 
     final loggedIn = ApiClient.isLoggedIn;
     final availBal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
-    final profitBal = double.tryParse('${_profile?['withdrawable_balance'] ?? 0}') ?? 0.0;
+    final savedProfit = double.tryParse('${_profile?['withdrawable_balance'] ?? 0}') ?? 0.0;
+    final profitBal = savedProfit + _calculateLiveAccruedProfit();
     final activeCapital = _plans.fold<double>(0.0, (sum, p) => sum + (double.tryParse('${p['principal'] ?? 0}') ?? 0.0));
     final totalPortfolio = availBal + activeCapital + profitBal;
     final customId = loggedIn ? (_profile?['custom_user_id'] ?? 'AX-VERIFIED') : 'GUEST PREVIEW';
@@ -760,7 +792,7 @@ class _HomeTabState extends State<HomeTab> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text('\$${profitBal.toStringAsFixed(2)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppConfig.emeraldMint)),
+                      Text('\$${profitBal.toStringAsFixed(4)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppConfig.emeraldMint)),
                       const Text('Accrued Plan Yield', style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
                       const SizedBox(height: 10),
                       SizedBox(
@@ -772,7 +804,7 @@ class _HomeTabState extends State<HomeTab> {
                             foregroundColor: AppConfig.bgNavy,
                             padding: EdgeInsets.zero,
                           ),
-                          onPressed: () => _openProfitToWalletDialog(profitBal),
+                          onPressed: () => _openProfitToWalletDialog(savedProfit),
                           child: const Text('Withdraw Profit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
                         ),
                       ),
