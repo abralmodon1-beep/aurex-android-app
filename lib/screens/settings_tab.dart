@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
+import '../services/rate_service.dart';
+import '../services/security_service.dart';
 import 'auth_screen.dart';
 import 'team_tab.dart';
 import 'widgets/community_feed_widgets.dart';
@@ -41,12 +43,12 @@ class _SettingsTabState extends State<SettingsTab> {
     '1. Principal-Only Profit: Daily returns calculate strictly on original invested principal.',
     '2. Hold Bonus: +1% after Day 7, +2% after Day 15. Withdrawing profit resets streak to Day 1.',
     '3. Early Plan Cancellation: Within 30 days refunds principal minus prior profit & 5% fee.',
-    '4. Idle Deposit 72h Rule: Uninvested Deposit Wallet funds require a 72-hour hold.',
+    '4. First Deposit Ready: First-time deposits have zero time hold for activation.',
     '5. Network Fee Policy: TRC20 +\$1.00, BEP20 +\$0.00 + micro-cent tag.',
     '6. 24h Deposit Claim: Screenshot claims must be submitted within 24h.',
     '7. 7-Day Referral Lock: Partner bonuses unlock after 7 active plan days.',
-    '8. Minimum Withdrawal: \$50.00 minimum, 1 request per 24 hours.',
-    '9. Security Freeze Locks: Password/PIN reset triggers 48h lock.',
+    '8. Minimum Withdrawal: \$50.00 minimum, protected by Biometrics + 24h Freeze.',
+    '9. Security Freeze Locks: Password/wallet change triggers 24h withdrawal freeze.',
     '10. Zero-Retention KYC: Encrypted KYC images delete upon approval.',
   ];
 
@@ -67,6 +69,7 @@ class _SettingsTabState extends State<SettingsTab> {
     Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen())).then((_) => _load());
     return false;
   }
+
   Future<bool> _verifyIdImageWithAi(XFile file) async {
     final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
@@ -79,7 +82,6 @@ class _SettingsTabState extends State<SettingsTab> {
       await recognizer.close();
     }
   }
-
   Future<String?> _pickCountryWithSearch(BuildContext context, String current) async {
     String query = '';
     return showDialog<String>(
@@ -127,6 +129,7 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
+
   Future<void> _openSmartCameraKycDialog() async {
     if (!_requireAuth()) return;
     final picker = ImagePicker();
@@ -147,10 +150,8 @@ class _SettingsTabState extends State<SettingsTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'Select your Country and scan Front & Back of your Government ID.',
-                style: TextStyle(color: AppConfig.textSecondary, fontSize: 11),
-              ),
+              const Text('Select your Country and scan Front & Back of your Government ID.',
+                  style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
               const SizedBox(height: 12),
               InkWell(
                 onTap: () async {
@@ -169,10 +170,7 @@ class _SettingsTabState extends State<SettingsTab> {
               ),
               const SizedBox(height: 12),
               if (scanError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(scanError!, style: const TextStyle(color: AppConfig.coralRed, fontSize: 11)),
-                ),
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(scanError!, style: const TextStyle(color: AppConfig.coralRed, fontSize: 11))),
               OutlinedButton.icon(
                 onPressed: () async {
                   final img = await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
@@ -331,6 +329,7 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final loggedIn = ApiClient.isLoggedIn;
@@ -389,7 +388,7 @@ class _SettingsTabState extends State<SettingsTab> {
             leading: const Icon(Icons.account_balance, color: AppConfig.royalGold),
             title: Text('$kycCountry Banks & Digital Wallets', style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text(
-              localBank.isNotEmpty ? 'Active: $localBank ($localAcc)' : 'Manage wallets, banks & local payouts',
+              localBank.isNotEmpty ? 'Active: $localBank ($localAcc)' : 'Manage wallets, banks & live rate payouts',
               style: const TextStyle(fontSize: 12),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -490,15 +489,6 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
     {'name': 'Standard Chartered Pakistan', 'type': 'International Bank • IBAN'},
   ];
 
-  static const Map<String, Map<String, dynamic>> _countryRates = {
-    'Pakistan': {'currency': 'PKR', 'rate': 282.50},
-    'United Arab Emirates (UAE)': {'currency': 'AED', 'rate': 3.67},
-    'United Kingdom (UK)': {'currency': 'GBP', 'rate': 0.79},
-    'United States (USA)': {'currency': 'USD', 'rate': 1.00},
-    'Saudi Arabia': {'currency': 'SAR', 'rate': 3.75},
-    'India': {'currency': 'INR', 'rate': 84.20},
-  };
-
   @override
   void initState() {
     super.initState();
@@ -569,9 +559,17 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
-  void _withdrawLocalDialog(String methodName, Map<String, dynamic> details) {
+  Future<void> _withdrawLocalDialog(String methodName, Map<String, dynamic> details) async {
+    final freezeMsg = SecurityService.checkFreezeError(widget.profile);
+    if (freezeMsg != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(freezeMsg), backgroundColor: AppConfig.coralRed));
+      return;
+    }
+
+    final rateInfo = await RateService.getLiveRateForCountry(widget.country);
+    if (!mounted) return;
+
     final amtCtrl = TextEditingController();
-    final rateInfo = _countryRates[widget.country] ?? {'currency': 'USD', 'rate': 1.00};
     final curr = rateInfo['currency'] as String;
     final rate = (rateInfo['rate'] as num).toDouble();
     final availBal = double.tryParse('${widget.profile?['deposit_balance'] ?? 0}') ?? 0.0;
@@ -597,7 +595,7 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: amtCtrl,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'USDT Amount to Withdraw', border: OutlineInputBorder()),
                   onChanged: (_) => setDlg(() {}),
                 ),
@@ -608,7 +606,7 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('1 USDT = $rate $curr', style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
+                      Text('Live: 1 USDT = $rate $curr', style: const TextStyle(fontSize: 11, color: AppConfig.textSecondary)),
                       Text('${localTotal.toStringAsFixed(2)} $curr',
                           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppConfig.royalGold)),
                     ],
@@ -622,7 +620,9 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
                 style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
                 onPressed: () async {
                   if (usdt <= 0 || usdt > availBal) return;
-                  Navigator.pop(ctx);
+                  final okBio = await SecurityService.authenticateBiometrics();
+                  if (!okBio) return;
+                  if (ctx.mounted) Navigator.pop(ctx);
                   try {
                     await ApiClient.postSigned('/withdrawal/request', {
                       'network': 'LOCAL_${curr.toUpperCase()}',
@@ -651,6 +651,7 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
+
   Widget _buildAccountCard(Map<String, String> item) {
     final name = item['name']!;
     final saved = _savedAccounts[name] is Map ? Map<String, dynamic>.from(_savedAccounts[name]) : null;
@@ -706,7 +707,6 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
   @override
   Widget build(BuildContext context) {
     final isPk = widget.country == 'Pakistan';
-
     return Scaffold(
       appBar: AppBar(backgroundColor: AppConfig.cardDark, title: Text('${widget.country} Banks & Wallets')),
       body: ListView(
