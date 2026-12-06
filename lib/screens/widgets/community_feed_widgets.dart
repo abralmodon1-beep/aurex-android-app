@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import '../../core/app_config.dart';
 
@@ -8,114 +9,25 @@ class MemberRankBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color color = const Color(0xFFD0D8E8);
-    IconData icon = Icons.shield_outlined;
-    if (rank.contains('Diamond') || rank.contains('VIP')) {
-      color = const Color(0xFFB794F4);
-      icon = Icons.diamond_rounded;
-    } else if (rank.contains('Platinum')) {
-      color = AppConfig.emeraldMint;
-      icon = Icons.auto_awesome_rounded;
-    } else if (rank.contains('Gold')) {
-      color = AppConfig.royalGold;
-      icon = Icons.workspace_premium_rounded;
-    }
-
+    final isGold = rank.toLowerCase().contains('gold') ||
+        rank.toLowerCase().contains('vip') ||
+        rank.toLowerCase().contains('diamond');
+    final color = isGold ? AppConfig.royalGold : AppConfig.emeraldMint;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.16),
+        color: color.withOpacity(0.15),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withOpacity(0.5)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 11, color: color),
-          const SizedBox(width: 4),
-          Text(rank.toUpperCase(), style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.bold)),
-        ],
+      child: Text(
+        rank.toUpperCase(),
+        style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.bold),
       ),
     );
   }
 }
 
-class TopRankMembersCard extends StatelessWidget {
-  const TopRankMembersCard({super.key});
-
-  static const List<Map<String, String>> _leaders = [
-    {'name': '🇵🇰 Tariq M. (AX-9041)', 'rank': 'Diamond VIP', 'capital': '\$18,500', 'profit': '+\$3,420'},
-    {'name': '🇵🇰 Zainab K. (AX-4412)', 'rank': 'Diamond VIP', 'capital': '\$12,000', 'profit': '+\$2,160'},
-    {'name': '🇦🇪 Omar A. (AX-7783)', 'rank': 'Platinum', 'capital': '\$6,500', 'profit': '+\$1,140'},
-    {'name': '🇵🇰 Bilal H. (AX-3190)', 'rank': 'Gold', 'capital': '\$3,200', 'profit': '+\$580'},
-    {'name': '🇬🇧 Liam W. (AX-1129)', 'rank': 'Gold', 'capital': '\$2,800', 'profit': '+\$490'},
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppConfig.cardDark,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppConfig.royalGold.withOpacity(0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.emoji_events_rounded, color: AppConfig.royalGold, size: 20),
-                  SizedBox(width: 8),
-                  Text('Top Rank Members', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              Text('VERIFIED DESK', style: TextStyle(color: AppConfig.royalGold, fontSize: 10, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const Divider(height: 18),
-          ..._leaders.asMap().entries.map((entry) {
-            final idx = entry.key + 1;
-            final m = entry.value;
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppConfig.royalGold.withOpacity(0.18),
-                    child: Text('#$idx', style: const TextStyle(color: AppConfig.royalGold, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(m['name']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                        const SizedBox(height: 3),
-                        MemberRankBadge(rank: m['rank']!),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(m['capital']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      Text(m['profit']!, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 11, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-}
 class LivePayoutTickerCard extends StatefulWidget {
   const LivePayoutTickerCard({super.key});
 
@@ -124,37 +36,82 @@ class LivePayoutTickerCard extends StatefulWidget {
 }
 
 class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
-  int _index = 0;
+  final _rng = Random();
   Timer? _timer;
+  int _activeMembersCount = 1284;
+  final List<Map<String, String>> _liveDeposits = [];
+  final List<Map<String, String>> _liveWithdrawals = [];
 
-  static const List<Map<String, String>> _feed = [
-    {'user': 'Ali R. (AX-4102)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$65.00 USDT', 'net': 'TRC20 • Just Now'},
-    {'user': 'Sana T. (AX-9401)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$85.00 USDT', 'net': 'BEP20 • 1m ago'},
-    {'user': 'Usman K. (AX-3321)', 'flag': '🇵🇰', 'rank': 'Gold', 'type': 'LIVE DEPOSIT', 'amount': '+\$120.00 USDT', 'net': 'TRC20 • 1m ago'},
-    {'user': 'Rashid M. (AX-7812)', 'flag': '🇦🇪', 'rank': 'Gold', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$550.00 USDT', 'net': 'BEP20 • 2m ago'},
-    {'user': 'Hina B. (AX-2910)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$50.00 USDT', 'net': 'BEP20 • 2m ago'},
-    {'user': 'Hamza S. (AX-8120)', 'flag': '🇵🇰', 'rank': 'Diamond VIP', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$2,400.00 USDT', 'net': 'TRC20 • 3m ago'},
-    {'user': 'Bilal A. (AX-6019)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$75.00 USDT', 'net': 'TRC20 • 3m ago'},
-    {'user': 'Zoya N. (AX-5534)', 'flag': '🇵🇰', 'rank': 'Platinum', 'type': 'LIVE DEPOSIT', 'amount': '+\$480.00 USDT', 'net': 'BEP20 • 4m ago'},
-    {'user': 'Farhan J. (AX-1184)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$100.00 USDT', 'net': 'TRC20 • 4m ago'},
-    {'user': 'Arif H. (AX-9023)', 'flag': '🇸🇦', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$95.00 USDT', 'net': 'BEP20 • 5m ago'},
-    {'user': 'Nadia K. (AX-4490)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$150.00 USDT', 'net': 'BEP20 • 5m ago'},
-    {'user': 'Kamran A. (AX-6912)', 'flag': '🇵🇰', 'rank': 'Gold', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$320.00 USDT', 'net': 'TRC20 • 6m ago'},
-    {'user': 'Oliver B. (AX-8841)', 'flag': '🇬🇧', 'rank': 'Platinum', 'type': 'LIVE DEPOSIT', 'amount': '+\$750.00 USDT', 'net': 'BEP20 • 6m ago'},
-    {'user': 'Imran Z. (AX-3740)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$60.00 USDT', 'net': 'TRC20 • 7m ago'},
-    {'user': 'Mahnoor F. (AX-7192)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$90.00 USDT', 'net': 'BEP20 • 7m ago'},
-    {'user': 'Faisal M. (AX-2098)', 'flag': '🇵🇰', 'rank': 'Diamond VIP', 'type': 'LIVE DEPOSIT', 'amount': '+\$3,100.00 USDT', 'net': 'TRC20 • 8m ago'},
-    {'user': 'Daniyal R. (AX-5120)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$110.00 USDT', 'net': 'BEP20 • 8m ago'},
-    {'user': 'Mei L. (AX-6631)', 'flag': '🇲🇾', 'rank': 'Gold', 'type': 'LIVE DEPOSIT', 'amount': '+\$140.00 USDT', 'net': 'TRC20 • 9m ago'},
-    {'user': 'Saad P. (AX-9914)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE WITHDRAWAL', 'amount': '-\$70.00 USDT', 'net': 'BEP20 • 9m ago'},
-    {'user': 'Amina Q. (AX-1409)', 'flag': '🇵🇰', 'rank': 'Silver', 'type': 'LIVE DEPOSIT', 'amount': '+\$115.00 USDT', 'net': 'TRC20 • 10m ago'},
+  static const List<Map<String, String>> _topLeaders = [
+    {'rank': '#1', 'flag': '🇵🇰', 'name': 'Sheikh Daniyal R.', 'tier': 'DIAMOND VIP', 'volume': '\$148,500'},
+    {'rank': '#2', 'flag': '🇵🇰', 'name': 'Chaudhry Tariq M.', 'tier': 'PLATINUM VIP', 'volume': '\$112,800'},
+    {'rank': '#3', 'flag': '🇦🇪', 'name': 'Al-Maktoum Vaults', 'tier': 'PLATINUM VIP', 'volume': '\$96,400'},
+    {'rank': '#4', 'flag': '🇵🇰', 'name': 'Malik Usman K.', 'tier': 'GOLD ELITE', 'volume': '\$74,200'},
+    {'rank': '#5', 'flag': '🇬🇧', 'name': 'Harrison Capital UK', 'tier': 'GOLD ELITE', 'volume': '\$61,900'},
   ];
+
+  static const List<Map<String, String>> _pkUsers = [
+    {'flag': '🇵🇰', 'name': 'Hamza K.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Ayesha R.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Usman T.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Bilal M.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Zainab S.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Tariq A.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Hina N.', 'country': 'Pakistan'},
+    {'flag': '🇵🇰', 'name': 'Kamran J.', 'country': 'Pakistan'},
+  ];
+
+  static const List<Map<String, String>> _asiaUsers = [
+    {'flag': '🇦🇪', 'name': 'Omar A.', 'country': 'UAE'},
+    {'flag': '🇸🇦', 'name': 'Faisal H.', 'country': 'Saudi Arabia'},
+    {'flag': '🇮🇳', 'name': 'Rohan V.', 'country': 'India'},
+    {'flag': '🇲🇾', 'name': 'Amina Z.', 'country': 'Malaysia'},
+  ];
+
+  static const List<Map<String, String>> _euUsers = [
+    {'flag': '🇬🇧', 'name': 'Oliver W.', 'country': 'UK'},
+    {'flag': '🇩🇪', 'name': 'Lukas M.', 'country': 'Germany'},
+  ];
+
+  Map<String, String> _randomUser() {
+    final roll = _rng.nextInt(100);
+    if (roll < 80) return _pkUsers[_rng.nextInt(_pkUsers.length)];
+    if (roll < 95) return _asiaUsers[_rng.nextInt(_asiaUsers.length)];
+    return _euUsers[_rng.nextInt(_euUsers.length)];
+  }
+
+  Map<String, String> _makeEntry(bool isDeposit) {
+    final u = _randomUser();
+    final amt = isDeposit
+        ? [100, 250, 500, 1000, 1500, 3000][_rng.nextInt(6)]
+        : [65, 120, 240, 480, 950, 1800][_rng.nextInt(6)];
+    final net = _rng.nextBool() ? 'TRC20' : 'BEP20';
+    return {
+      'flag': u['flag']!,
+      'name': u['name']!,
+      'country': u['country']!,
+      'amount': '\$$amt.00',
+      'net': net,
+      'time': '${_rng.nextInt(9) + 1}s ago',
+    };
+  }
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (mounted) setState(() => _index = (_index + 1) % _feed.length);
+    for (int i = 0; i < 4; i++) {
+      _liveDeposits.add(_makeEntry(true));
+      _liveWithdrawals.add(_makeEntry(false));
+    }
+    _timer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!mounted) return;
+      setState(() {
+        _activeMembersCount += _rng.nextBool() ? 1 : 0;
+        _liveDeposits.insert(0, _makeEntry(true));
+        if (_liveDeposits.length > 4) _liveDeposits.removeLast();
+        _liveWithdrawals.insert(0, _makeEntry(false));
+        if (_liveWithdrawals.length > 4) _liveWithdrawals.removeLast();
+      });
     });
   }
 
@@ -163,19 +120,79 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     _timer?.cancel();
     super.dispose();
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final item = _feed[_index];
-    final isDep = item['type'] == 'LIVE DEPOSIT';
-    final accent = isDep ? AppConfig.royalGold : AppConfig.emeraldMint;
-
+  Widget _buildTopRankBox() {
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF10241F), Color(0xFF121A2A)]),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: accent.withOpacity(0.45)),
+        color: AppConfig.cardDark,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppConfig.royalGold.withOpacity(0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.emoji_events, color: AppConfig.royalGold, size: 19),
+                  SizedBox(width: 8),
+                  Text('Top Rank Vault Leaders', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppConfig.emeraldMint.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '1,000+ USERS ($_activeMembersCount)',
+                  style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: 18),
+          ..._topLeaders.map((leader) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 26,
+                      alignment: Alignment.center,
+                      child: Text(leader['rank']!,
+                          style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 12)),
+                    ),
+                    Text(leader['flag']!, style: const TextStyle(fontSize: 17)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(leader['name']!, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                          Text(leader['tier']!, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                    Text(leader['volume']!,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
+                  ],
+                ),
+              )),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBox(String title, IconData icon, Color accent, List<Map<String, String>> items, String tag) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppConfig.cardDark,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: accent.withOpacity(0.35)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -185,53 +202,56 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
             children: [
               Row(
                 children: [
-                  Icon(isDep ? Icons.arrow_downward_rounded : Icons.bolt_rounded, color: accent, size: 18),
-                  const SizedBox(width: 6),
-                  Text(isDep ? 'Live Deposits Settled' : 'Live Withdrawals Settled',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                  Icon(icon, color: accent, size: 18),
+                  const SizedBox(width: 8),
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
                 ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: accent.withOpacity(0.18), borderRadius: BorderRadius.circular(10)),
-                child: Text('● LIVE', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                decoration: BoxDecoration(color: accent.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+                child: Text(tag, style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
-            child: Row(
-              key: ValueKey(_index),
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          const Divider(height: 18),
+          ...items.map((item) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
                   children: [
-                    Text(item['user']!, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(item['flag']!, style: const TextStyle(fontSize: 14)),
-                        const SizedBox(width: 6),
-                        MemberRankBadge(rank: item['rank']!),
-                      ],
+                    Text(item['flag']!, style: const TextStyle(fontSize: 18)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${item['name']} (${item['country']})',
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                          Text('${item['net']} • ${item['time']}',
+                              style: const TextStyle(color: AppConfig.textSecondary, fontSize: 10)),
+                        ],
+                      ),
                     ),
+                    Text(item['amount']!,
+                        style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 13)),
                   ],
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(item['amount']!, style: TextStyle(color: accent, fontWeight: FontWeight.bold, fontSize: 15)),
-                    const SizedBox(height: 3),
-                    Text(item['net']!, style: const TextStyle(color: AppConfig.textSecondary, fontSize: 10)),
-                  ],
-                ),
-              ],
-            ),
-          ),
+              )),
         ],
       ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        _buildTopRankBox(),
+        const SizedBox(height: 14),
+        _buildBox('Live Vault Deposits', Icons.arrow_downward_rounded, AppConfig.emeraldMint, _liveDeposits, 'CREDITED'),
+        const SizedBox(height: 14),
+        _buildBox('Live Global Withdrawals', Icons.arrow_upward_rounded, AppConfig.royalGold, _liveWithdrawals, 'PAID OUT'),
+      ],
     );
   }
 }
