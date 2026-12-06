@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -31,8 +34,18 @@ jobs:
         run: |
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
           rm -rf test
+          mkdir -p android/app/src/main/res/xml
+          cat << 'EOF' > android/app/src/main/res/xml/provider_paths.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths>
+              <external-path name="external_files" path="."/>
+              <cache-path name="cache" path="."/>
+              <files-path name="files" path="."/>
+          </paths>
+          EOF
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
           sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>|g' android/app/src/main/AndroidManifest.xml
+          sed -i 's|</application>|    <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.fileprovider" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/provider_paths"/></provider>\n    </application>|g' android/app/src/main/AndroidManifest.xml
           sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/g' android/settings.gradle
           sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
           sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
@@ -72,3 +85,13 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-release.apk.sha256
+
+      - name: Publish Public Direct APK Link
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Aurex Institutional Latest Release
+          files: build/app/outputs/flutter-apk/app-release.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
