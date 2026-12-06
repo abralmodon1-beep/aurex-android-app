@@ -35,18 +35,8 @@ jobs:
           sed -i "s/^version:.*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/g" pubspec.yaml
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
           rm -rf test
-          mkdir -p android/app/src/main/res/xml
-          cat << 'EOF' > android/app/src/main/res/xml/provider_paths.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <paths>
-              <external-path name="external_files" path="."/>
-              <cache-path name="cache" path="."/>
-              <files-path name="files" path="."/>
-          </paths>
-          EOF
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
           sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.CAMERA"/><uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>|g' android/app/src/main/AndroidManifest.xml
-          sed -i 's|</application>|    <provider android:name="com.crazecoder.openfile.FileProvider" android:authorities="${applicationId}.fileProvider.com.crazecoder.openfile" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/provider_paths"/></provider>\n    </application>|g' android/app/src/main/AndroidManifest.xml
           sed -i 's/id "com.android.application" version "[^"]*"/id "com.android.application" version "8.7.0"/g' android/settings.gradle
           sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/g' android/settings.gradle
           sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
