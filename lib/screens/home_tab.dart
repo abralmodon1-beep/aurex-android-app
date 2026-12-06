@@ -84,6 +84,19 @@ class _HomeTabState extends State<HomeTab> {
               .from('users')
               .select()
               .or('id.eq.${authUser.id}${authUser.email != null ? ',email.ilike.${authUser.email}' : ''}');
+          for (final r in rows) {
+            final m = Map<String, dynamic>.from(r);
+            final curBal = double.tryParse('${prof?['deposit_balance'] ?? 0}') ?? 0;
+            final newBal = double.tryParse('${m['deposit_balance'] ?? 0}') ?? 0;
+            if (prof == null || newBal > curBal || m['id'] == authUser.id) {
+              prof = {...?prof, ...m, 'deposit_balance': newBal > curBal ? newBal : curBal};
+            }
+          }
+        } catch (_) {}
+      }
+      if (mounted) {
+        setState(() {
+          _profile = prof;
           _plans = results[1] as List<Map<String, dynamic>>;
           _allPlansHistory = results[2] as List<Map<String, dynamic>>;
           _deposits = results[3] as List<Map<String, dynamic>>;
@@ -250,171 +263,8 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-  void _openClaimSheet() {
-    if (!_requireAuth()) return;
-    final amtCtrl = TextEditingController();
-    final picker = ImagePicker();
-    String net = 'TRC20';
-    XFile? proofImg;
-    bool sending = false;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppConfig.cardDark,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) => Padding(
-          padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Manual Deposit Claim Desk', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: () => _openClaimHistoryDialog(),
-                          icon: const Icon(Icons.history, size: 16, color: AppConfig.royalGold),
-                          label: const Text('History', style: TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 12)),
-                        ),
-                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                      ],
-                    ),
-
-                  ],
-                ),
-                const Text('Submit uncredited transfer proof within 24 hours.',
-                    style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  value: net,
-                  dropdownColor: AppConfig.bgNavy,
-                  decoration: const InputDecoration(labelText: 'Transfer Network', border: OutlineInputBorder()),
-                  items: const [
-                    DropdownMenuItem(value: 'TRC20', child: Text('USDT (TRC20)')),
-                    DropdownMenuItem(value: 'BEP20', child: Text('USDT (BEP20)')),
-                  ],
-                  onChanged: (v) => setSheet(() => net = v!),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amtCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Sent Amount (USDT)', border: OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    side: BorderSide(color: proofImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                  ),
-                  onPressed: () async {
-                    final img = await picker.pickImage(source: ImageSource.gallery, imageQuality: 50, maxWidth: 800);
-                    if (img != null) setSheet(() => proofImg = img);
-                  },
-                  icon: Icon(proofImg != null ? Icons.check_circle : Icons.upload_file,
-                      color: proofImg != null ? AppConfig.emeraldMint : AppConfig.royalGold),
-                  label: Text(
-                    proofImg != null ? 'Payment Screenshot Attached ✓' : 'Upload Payment Screenshot',
-                    style: TextStyle(color: proofImg != null ? AppConfig.emeraldMint : Colors.white),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-                    onPressed: sending
-                        ? null
-                        : () async {
-                            if (amtCtrl.text.trim().isEmpty || proofImg == null) return;
-                            setSheet(() => sending = true);
-                            try {
-                              final bytes = await proofImg!.readAsBytes();
-                              final b64 = base64Encode(bytes);
-                              await ApiClient.postSigned('/deposit/claim', {
-                                'network': net,
-                                'amount': double.tryParse(amtCtrl.text.trim()) ?? 0,
-                                'txid': 'CLAIM_${DateTime.now().millisecondsSinceEpoch}',
-                                'proof_base64': b64,
-                              });
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Deposit Claim Submitted!'), backgroundColor: AppConfig.emeraldMint),
-                                );
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
-                                );
-                              }
-                            } finally {
-                              if (ctx.mounted) setSheet(() => sending = false);
-                            }
-                          },
-                    child: Text(sending ? 'Submitting...' : 'Submit Deposit Claim', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-  void _openClaimHistoryDialog() async {
-    final uid = Supabase.instance.client.auth.currentUser?.id;
-    if (uid == null) return;
-    final rows = await Supabase.instance.client
-        .from('deposit_claims')
-        .select()
-        .eq('user_id', uid)
-        .order('created_at', ascending: false)
-        .limit(30);
-    final claims = List<Map<String, dynamic>>.from(rows);
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppConfig.cardDark,
-        title: const Text('Submitted Claim History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: SizedBox(
-          width: double.maxFinite,
-          height: 320,
-          child: claims.isEmpty
-              ? const Center(child: Text('No claims submitted yet.', style: TextStyle(color: AppConfig.textSecondary)))
-              : ListView.builder(
-                  itemCount: claims.length,
-                  itemBuilder: (_, i) {
-                    final c = claims[i];
-                    final st = (c['status'] ?? 'pending').toString();
-                    final col = st == 'approved' ? AppConfig.emeraldMint : (st == 'rejected' ? AppConfig.coralRed : AppConfig.royalGold);
-                    return Card(
-                      color: AppConfig.bgNavy,
-                      child: ListTile(
-                        dense: true,
-                        title: Text('${c['network']} • \$${c['amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text(_formatDateTime(c['created_at']), style: const TextStyle(fontSize: 11)),
-                        trailing: Text(st.toUpperCase(), style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-      ),
-    );
-  }
-
   void _openWithdrawDialog(double availableBal) {
-  if (!_requireAuth()) return;
+    if (!_requireAuth()) return;
     final freezeMsg = SecurityService.checkFreezeError(_profile);
     if (freezeMsg != null) {
       ScaffoldMessenger.of(context).showSnackBar(
