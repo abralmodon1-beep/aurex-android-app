@@ -65,6 +65,7 @@ class ApiClient {
     if (response.statusCode >= 400 || decoded['ok'] == false) {
       throw Exception(_cleanError(decoded['error'] ?? 'Unable to complete request.'));
     }
+    _cachedBundle = null;
     return decoded;
   }
 
@@ -94,9 +95,6 @@ class ApiClient {
   }
 
   static Future<List<Map<String, dynamic>>> fetchActivePlans() async {
-    if (_cachedBundle != null && _cachedBundle!['plans'] is List) {
-      return List<Map<String, dynamic>>.from(_cachedBundle!['plans']);
-    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
@@ -108,10 +106,19 @@ class ApiClient {
     return List<Map<String, dynamic>>.from(res);
   }
 
+  static Future<List<Map<String, dynamic>>> fetchAllPlansHistory() async {
+    final uid = _supabase.auth.currentUser?.id;
+    if (uid == null) return [];
+    final res = await _supabase
+        .from('user_plans')
+        .select()
+        .eq('user_id', uid)
+        .order('created_at', ascending: false)
+        .limit(50);
+    return List<Map<String, dynamic>>.from(res);
+  }
+
   static Future<List<Map<String, dynamic>>> fetchDeposits() async {
-    if (_cachedBundle != null && _cachedBundle!['deposits'] is List) {
-      return List<Map<String, dynamic>>.from(_cachedBundle!['deposits']);
-    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
@@ -119,14 +126,11 @@ class ApiClient {
         .select()
         .eq('user_id', uid)
         .order('created_at', ascending: false)
-        .limit(30);
+        .limit(50);
     return List<Map<String, dynamic>>.from(res);
   }
 
   static Future<List<Map<String, dynamic>>> fetchWithdrawals() async {
-    if (_cachedBundle != null && _cachedBundle!['withdrawals'] is List) {
-      return List<Map<String, dynamic>>.from(_cachedBundle!['withdrawals']);
-    }
     final uid = _supabase.auth.currentUser?.id;
     if (uid == null) return [];
     final res = await _supabase
@@ -134,7 +138,7 @@ class ApiClient {
         .select()
         .eq('user_id', uid)
         .order('created_at', ascending: false)
-        .limit(30);
+        .limit(50);
     return List<Map<String, dynamic>>.from(res);
   }
 
