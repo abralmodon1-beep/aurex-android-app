@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import '../core/app_config.dart';
 import 'home_tab.dart';
 import 'plans_tab.dart';
-import 'team_tab.dart';
 import 'support_tab.dart';
 import 'settings_tab.dart';
+import 'widgets/community_feed_widgets.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
@@ -16,12 +16,19 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
 
-  final List<Widget> _tabs = const [
-    HomeTab(),
-    PlansTab(),
-    TeamTab(),
-    SupportTab(),
-    SettingsTab(),
+  final List<Widget> _tabs = [
+    const HomeTab(),
+    const PlansTab(),
+    ListView(
+      padding: const EdgeInsets.all(16),
+      children: const [
+        Text('Top Rank Leaders', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+        SizedBox(height: 14),
+        TopRankMembersCard(),
+      ],
+    ),
+    const SupportTab(),
+    const SettingsTab(),
   ];
 
   @override
@@ -42,7 +49,7 @@ class _MainShellState extends State<MainShell> {
           items: const [
             BottomNavigationBarItem(icon: Icon(Icons.account_balance_wallet_outlined), label: 'Home'),
             BottomNavigationBarItem(icon: Icon(Icons.layers_outlined), label: 'Plans'),
-            BottomNavigationBarItem(icon: Icon(Icons.groups_outlined), label: 'Team'),
+            BottomNavigationBarItem(icon: Icon(Icons.emoji_events_outlined), label: 'Ranks'),
             BottomNavigationBarItem(icon: Icon(Icons.support_agent), label: 'Support'),
             BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), label: 'Settings'),
           ],
