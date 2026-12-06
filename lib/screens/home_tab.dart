@@ -87,6 +87,24 @@ class _HomeTabState extends State<HomeTab> {
             .maybeSingle();
         if (direct != null) prof = Map<String, dynamic>.from(direct);
       }
+           var prof = results[0] as Map<String, dynamic>?;
+      final authUser = Supabase.instance.client.auth.currentUser;
+      if (authUser != null) {
+        try {
+          final rows = await Supabase.instance.client
+              .from('users')
+              .select()
+              .or('id.eq.${authUser.id}${authUser.email != null ? ',email.ilike.${authUser.email}' : ''}');
+          for (final r in rows) {
+            final m = Map<String, dynamic>.from(r);
+            final curBal = double.tryParse('${prof?['deposit_balance'] ?? 0}') ?? 0;
+            final newBal = double.tryParse('${m['deposit_balance'] ?? 0}') ?? 0;
+            if (prof == null || newBal > curBal || m['id'] == authUser.id) {
+              prof = {...?prof, ...m, 'deposit_balance': newBal > curBal ? newBal : curBal};
+            }
+          }
+        } catch (_) {}
+      }
       if (mounted) {
         setState(() {
           _profile = prof;
