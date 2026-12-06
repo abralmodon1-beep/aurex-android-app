@@ -31,22 +31,25 @@ jobs:
           channel: 'stable'
 
       - name: Generate Android Wrapper & Enforce Release Keystore
+        env:
+          APP_VER: "1.0.${{ github.run_number }}"
+          APP_BUILD: "${{ github.run_number }}"
         run: |
-          VER="1.0.${{ github.run_number }}"
-          BUILD="${{ github.run_number }}"
-          python3 -c "
-          import re
-          with open('pubspec.yaml', 'r') as f:
+          python3 - << 'EOF'
+          import os, re
+          ver = os.environ["APP_VER"]
+          bld = os.environ["APP_BUILD"]
+          with open("pubspec.yaml", "r") as f:
               txt = f.read()
-          txt = re.sub(r'^version:.*', f'version: {VER}+{BUILD}', txt, flags=re.M)
-          with open('pubspec.yaml', 'w') as f:
+          txt = re.sub(r"^version:.*", f"version: {ver}+{bld}", txt, flags=re.M)
+          with open("pubspec.yaml", "w") as f:
               f.write(txt)
-          with open('lib/core/app_config.dart', 'r') as f:
+          with open("lib/core/app_config.dart", "r") as f:
               cfg = f.read()
-          cfg = re.sub(r'appVersion\s*=\s*[\'\"][^\'\"]*[\'\"]', f'appVersion = \'{VER}\'', cfg)
-          with open('lib/core/app_config.dart', 'w') as f:
+          cfg = re.sub(r"appVersion\s*=\s*['\"][^'\"]*['\"]", f"appVersion = '{ver}'", cfg)
+          with open("lib/core/app_config.dart", "w") as f:
               f.write(cfg)
-          "
+          EOF
           grep "version:" pubspec.yaml
           grep "appVersion" lib/core/app_config.dart
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
