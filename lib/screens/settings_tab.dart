@@ -82,6 +82,7 @@ class _SettingsTabState extends State<SettingsTab> {
       await recognizer.close();
     }
   }
+
   Future<String?> _pickCountryWithSearch(BuildContext context, String current) async {
     String query = '';
     return showDialog<String>(
@@ -129,7 +130,6 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
-
   Future<void> _openSmartCameraKycDialog() async {
     if (!_requireAuth()) return;
     final picker = ImagePicker();
@@ -234,6 +234,7 @@ class _SettingsTabState extends State<SettingsTab> {
       ),
     );
   }
+
   Future<void> _openBindWalletDialog() async {
     if (!_requireAuth()) return;
     final addrCtrl = TextEditingController(text: (_profile?['usdt_address'] ?? '').toString());
@@ -309,7 +310,6 @@ class _SettingsTabState extends State<SettingsTab> {
       if (mounted) setState(() => _checkingUpdate = false);
     }
   }
-
   void _showRulesDialog() {
     showDialog(
       context: context,
@@ -467,6 +467,7 @@ class CountryBankBindingScreen extends StatefulWidget {
 
 class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
   bool _showBanks = false;
+  String _bankSearchQuery = '';
   Map<String, dynamic> _savedAccounts = {};
 
   static const List<Map<String, String>> _pkWallets = [
@@ -559,6 +560,7 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
+
   Future<void> _withdrawLocalDialog(String methodName, Map<String, dynamic> details) async {
     final freezeMsg = SecurityService.checkFreezeError(widget.profile);
     if (freezeMsg != null) {
@@ -651,7 +653,6 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
-
   Widget _buildAccountCard(Map<String, String> item) {
     final name = item['name']!;
     final saved = _savedAccounts[name] is Map ? Map<String, dynamic>.from(_savedAccounts[name]) : null;
@@ -703,6 +704,7 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final isPk = widget.country == 'Pakistan';
@@ -722,7 +724,22 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
               icon: Icon(_showBanks ? Icons.keyboard_arrow_up : Icons.account_balance, color: AppConfig.royalGold),
               label: Text(_showBanks ? 'Hide Commercial Banks' : 'Select Commercial Banks', style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold)),
             ),
-            if (_showBanks) ...[const SizedBox(height: 12), ..._pkBanks.map(_buildAccountCard)],
+            if (_showBanks) ...[
+              const SizedBox(height: 12),
+              TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Search bank name (Meezan, HBL, UBL...)',
+                  prefixIcon: Icon(Icons.search, color: AppConfig.emeraldMint),
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (v) => setState(() => _bankSearchQuery = v.trim().toLowerCase()),
+              ),
+              const SizedBox(height: 10),
+              ..._pkBanks
+                  .where((b) => b['name']!.toLowerCase().contains(_bankSearchQuery))
+                  .map(_buildAccountCard),
+            ],
           ] else ...[
             _buildAccountCard({'name': '${widget.country} Local Bank Account', 'type': 'Local IBAN / Wire Transfer'}),
             _buildAccountCard({'name': 'Binance Pay / Global UID', 'type': 'Instant USDT Rail'}),
@@ -814,8 +831,8 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                         size: 52, color: hasNew ? AppConfig.royalGold : AppConfig.emeraldMint),
                     const SizedBox(height: 12),
                     Text(
-                      hasNew ? 'New Update Available: v${widget.latestVersion}' : 'You are up to date (v${widget.currentVersion})',
-                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                      hasNew ? 'New Update Available: v${widget.latestVersion}' : 'System Updated (v${widget.currentVersion})',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppConfig.emeraldMint),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
@@ -837,23 +854,22 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
               LinearProgressIndicator(value: _progress > 0 ? _progress : null, color: AppConfig.emeraldMint),
               const SizedBox(height: 14),
             ],
-            SizedBox(
-              height: 50,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: hasNew ? AppConfig.emeraldMint : AppConfig.royalGold,
-                  foregroundColor: AppConfig.bgNavy,
-                ),
-                onPressed: _downloading ? null : _downloadAndInstall,
-                icon: const Icon(Icons.download_rounded),
-                label: Text(
-                  _downloading
-                      ? 'Downloading...'
-                      : (hasNew ? 'Download & Install v${widget.latestVersion}' : 'Re-install / Check Update'),
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+            if (hasNew)
+              SizedBox(
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppConfig.emeraldMint,
+                    foregroundColor: AppConfig.bgNavy,
+                  ),
+                  onPressed: _downloading ? null : _downloadAndInstall,
+                  icon: const Icon(Icons.download_rounded),
+                  label: Text(
+                    _downloading ? 'Downloading...' : 'Download & Install v${widget.latestVersion}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
