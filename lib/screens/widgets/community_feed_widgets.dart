@@ -255,3 +255,95 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     );
   }
 }
+class TopRankMembersCard extends StatelessWidget {
+  const TopRankMembersCard({super.key});
+
+  static const List<Map<String, String>> _leaders = [
+    {'rank': '#1', 'flag': '🇵🇰', 'name': 'Sheikh Daniyal R.', 'country': 'Pakistan', 'tier': 'DIAMOND VIP', 'volume': '\$148,500'},
+    {'rank': '#2', 'flag': '🇵🇰', 'name': 'Chaudhry Tariq M.', 'country': 'Pakistan', 'tier': 'PLATINUM VIP', 'volume': '\$112,800'},
+    {'rank': '#3', 'flag': '🇦🇪', 'name': 'Al-Maktoum Vaults', 'country': 'UAE', 'tier': 'PLATINUM VIP', 'volume': '\$96,400'},
+    {'rank': '#4', 'flag': '🇵🇰', 'name': 'Malik Usman K.', 'country': 'Pakistan', 'tier': 'GOLD ELITE', 'volume': '\$74,200'},
+    {'rank': '#5', 'flag': '🇵🇰', 'name': 'Zainab Siddiqui', 'country': 'Pakistan', 'tier': 'GOLD ELITE', 'volume': '\$68,900'},
+    {'rank': '#6', 'flag': '🇬🇧', 'name': 'Harrison Capital UK', 'country': 'UK', 'tier': 'GOLD ELITE', 'volume': '\$61,400'},
+    {'rank': '#7', 'flag': '🇵🇰', 'name': 'Hamza Khalid', 'country': 'Pakistan', 'tier': 'SILVER PRO', 'volume': '\$49,200'},
+    {'rank': '#8', 'flag': '🇸🇦', 'name': 'Faisal Al-Harbi', 'country': 'Saudi Arabia', 'tier': 'SILVER PRO', 'volume': '\$42,750'},
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppConfig.cardDark,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppConfig.royalGold.withOpacity(0.45)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.emoji_events, color: AppConfig.royalGold, size: 22),
+                      SizedBox(width: 8),
+                      Text('Top Rank Leaderboard', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppConfig.emeraldMint.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      '1,280+ ACTIVE USERS',
+                      style: TextStyle(color: AppConfig.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Verified global vault partners ranked by active liquidity.',
+                style: TextStyle(color: AppConfig.textSecondary, fontSize: 12),
+              ),
+              const Divider(height: 20),
+              ..._leaders.map((m) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 28,
+                          child: Text(m['rank']!,
+                              style: const TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 13)),
+                        ),
+                        Text(m['flag']!, style: const TextStyle(fontSize: 20)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('${m['name']} (${m['country']})',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              Text(m['tier']!,
+                                  style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                        Text(m['volume']!,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                      ],
+                    ),
+                  )),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
