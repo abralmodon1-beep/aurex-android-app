@@ -33,7 +33,13 @@ class AurexApp extends StatelessWidget {
 
     return MaterialApp(
       title: AppConfig.appName,
-            debugShowCheckedModeBanner: false,       builder: (context, child) {         return Directionality(           textDirection: TextDirection.ltr,           child: child!,         );       },
+      debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: TextDirection.ltr,
+          child: child!,
+        );
+      },
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: AppConfig.bgNavy,
         primaryColor: AppConfig.emeraldMint,
