@@ -50,7 +50,7 @@ class _HomeTabState extends State<HomeTab> {
     double liveAccrued = 0.0;
     final now = DateTime.now();
     for (final p in _plans) {
-      final principal = double.tryParse('${p['principal'] ?? 0}') ?? 0.0;
+      final principal = double.tryParse('${p['principal'] ?? p['amount'] ?? 0}') ?? 0.0;
       final streak = int.tryParse('${p['streak_days'] ?? 1}') ?? 1;
       final bonus = streak >= 15 ? 2.0 : (streak >= 7 ? 1.0 : 0.0);
       final rate = (double.tryParse('${p['daily_rate'] ?? 3}') ?? 3.0) + bonus;
@@ -77,28 +77,34 @@ class _HomeTabState extends State<HomeTab> {
         ApiClient.fetchWithdrawals(),
       ]);
       var prof = results[0] as Map<String, dynamic>?;
+      var activePlansList = List<Map<String, dynamic>>.from(results[1] as List);
+      var allPlansList = List<Map<String, dynamic>>.from(results[2] as List);
       final authUser = Supabase.instance.client.auth.currentUser;
       if (authUser != null) {
         try {
-          final rows = await Supabase.instance.client
-              .from('users')
+          final directProf = await ApiClient.fetchUserProfile();
+          if (directProf != null) {
+            prof = {...?prof, ...directProf};
+          }
+          final directPlans = await Supabase.instance.client
+              .from('user_plans')
               .select()
-              .or('id.eq.${authUser.id}${authUser.email != null ? ',email.ilike.${authUser.email}' : ''}');
-          for (final r in rows) {
-            final m = Map<String, dynamic>.from(r);
-            final curBal = double.tryParse('${prof?['deposit_balance'] ?? 0}') ?? 0;
-            final newBal = double.tryParse('${m['deposit_balance'] ?? 0}') ?? 0;
-            if (prof == null || newBal > curBal || m['id'] == authUser.id) {
-              prof = {...?prof, ...m, 'deposit_balance': newBal > curBal ? newBal : curBal};
-            }
+              .eq('user_id', authUser.id)
+              .order('created_at', ascending: false);
+          final parsedPlans = List<Map<String, dynamic>>.from(directPlans);
+          if (parsedPlans.isNotEmpty) {
+            allPlansList = parsedPlans;
+            activePlansList = parsedPlans
+                .where((p) => (p['status'] ?? '').toString().toLowerCase() == 'active')
+                .toList();
           }
         } catch (_) {}
       }
       if (mounted) {
         setState(() {
           _profile = prof;
-          _plans = results[1] as List<Map<String, dynamic>>;
-          _allPlansHistory = results[2] as List<Map<String, dynamic>>;
+          _plans = activePlansList;
+          _allPlansHistory = allPlansList;
           _deposits = results[3] as List<Map<String, dynamic>>;
           _withdrawals = results[4] as List<Map<String, dynamic>>;
         });
@@ -217,7 +223,7 @@ class _HomeTabState extends State<HomeTab> {
                                 child: ListTile(
                                   leading: Icon(isActive ? Icons.layers : Icons.cancel_outlined,
                                       color: isActive ? AppConfig.emeraldMint : AppConfig.coralRed),
-                                  title: Text('${p['plan_tier']} Plan • \$${p['principal']} USDT',
+                                  title: Text('${p['plan_tier']} Plan • \$${p['principal'] ?? p['amount']} USDT',
                                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                                   subtitle: Text(
                                     isActive
@@ -263,7 +269,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-    void _openClaimSheet() {
+  void _openClaimSheet() {
     if (!_requireAuth()) return;
     final amtCtrl = TextEditingController();
     final picker = ImagePicker();
@@ -454,7 +460,7 @@ class _HomeTabState extends State<HomeTab> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppConfig.emeraldMint.withOpacity(0.12),
+                    color: AppConfig.emeraldMint.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
@@ -549,6 +555,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+
   void _openProfitToWalletDialog(double profitBal) {
     if (!_requireAuth()) return;
     final ctrl = TextEditingController();
@@ -601,324 +608,3 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
-  void _openCancelPlanDialog() {
-    if (!_requireAuth()) return;
-    if (_plans.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No active plans to cancel.'), backgroundColor: AppConfig.royalGold),
-      );
-      return;
-    }
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppConfig.cardDark,
-        title: const Text('Cancel Active Plan'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: _plans.length,
-            itemBuilder: (_, i) {
-              final p = _plans[i];
-              return ListTile(
-                title: Text('${p['plan_tier']} • \$${p['principal']} USDT'),
-                subtitle: const Text('Refunds principal to Available Wallet'),
-                trailing: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppConfig.coralRed),
-                  onPressed: () async {
-                    Navigator.pop(ctx);
-                    try {
-                      await ApiClient.postSigned('/plan/cancel', {'plan_id': p['id']});
-                      _loadData();
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Plan Cancelled & Added to Wallet!'), backgroundColor: AppConfig.emeraldMint),
-                        );
-                      }
-                    } catch (e) {
-                      if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppConfig.coralRed),
-                        );
-                      }
-                    }
-                  },
-                  child: const Text('Cancel'),
-                ),
-              );
-            },
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-      ),
-    );
-  }
-
-  Map<String, dynamic>? _getDepositBanner() {
-    for (final d in _deposits) {
-      final st = (d['status'] ?? '').toString().toLowerCase();
-      if (st == 'pending' || st == 'processing') {
-        return {'text': 'Deposit Processing (\$${d['credited_amount'] ?? d['expected_amount']} USDT) • Verifying...', 'isRejected': false};
-      }
-      if (st == 'rejected') {
-        final dt = DateTime.tryParse('${d['updated_at'] ?? d['created_at'] ?? ''}');
-        if (dt != null && DateTime.now().difference(dt).inHours < 12) {
-          return {'text': 'Deposit Rejected (\$${d['credited_amount'] ?? d['expected_amount']} USDT) • Contact Support', 'isRejected': true};
-        }
-      }
-    }
-    return null;
-  }
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator(color: AppConfig.emeraldMint));
-
-    final loggedIn = ApiClient.isLoggedIn;
-    final availBal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
-    final savedProfit = double.tryParse('${_profile?['withdrawable_balance'] ?? 0}') ?? 0.0;
-    final profitBal = savedProfit + _calculateLiveAccruedProfit();
-    final activeCapital = _plans.fold<double>(0.0, (sum, p) => sum + (double.tryParse('${p['principal'] ?? 0}') ?? 0.0));
-    final totalPortfolio = availBal + activeCapital + profitBal;
-    final customId = loggedIn ? (_profile?['custom_user_id'] ?? 'AX-VERIFIED') : 'GUEST PREVIEW';
-    final memberRank = (_profile?['member_rank'] ?? 'Silver').toString();
-    final banner = _getDepositBanner();
-
-    return RefreshIndicator(
-      onRefresh: _loadData,
-      color: AppConfig.emeraldMint,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(AppConfig.appName, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Text('ID: $customId', style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
-                      if (loggedIn) ...[const SizedBox(width: 8), MemberRankBadge(rank: memberRank)],
-                    ],
-                  ),
-                ],
-              ),
-              if (!loggedIn)
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-                  onPressed: () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
-                    _loadData();
-                  },
-                  child: const Text('Sign In', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(color: AppConfig.emeraldMint.withOpacity(0.15), borderRadius: BorderRadius.circular(20)),
-                  child: const Text('● LIVE AUDIT', style: TextStyle(color: AppConfig.emeraldMint, fontSize: 11, fontWeight: FontWeight.bold)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF162136), Color(0xFF101827)]),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.45)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Total Wallet Balance', style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
-                    Row(
-                      children: [
-                        InkWell(
-                          onTap: _openHistorySheet,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppConfig.emeraldMint.withOpacity(0.14),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.45)),
-                            ),
-                            child: const Text('History', style: TextStyle(color: AppConfig.emeraldMint, fontSize: 11, fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        InkWell(
-                          onTap: _openClaimSheet,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppConfig.royalGold.withOpacity(0.14),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: AppConfig.royalGold.withOpacity(0.45)),
-                            ),
-                            child: const Text('Claim', style: TextStyle(color: AppConfig.royalGold, fontSize: 11, fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text('\$${totalPortfolio.toStringAsFixed(2)}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
-                Text('Available to Withdraw: \$${availBal.toStringAsFixed(2)} USDT',
-                    style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 11, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy, padding: const EdgeInsets.symmetric(vertical: 12)),
-                        onPressed: () {
-                          if (!_requireAuth()) return;
-                          showDialog(context: context, builder: (_) => DepositDialog(onSuccess: _loadData));
-                        },
-                        icon: const Icon(Icons.add_circle_outline, size: 18),
-                        label: const Text('Deposit', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(side: const BorderSide(color: AppConfig.royalGold), foregroundColor: AppConfig.royalGold, padding: const EdgeInsets.symmetric(vertical: 12)),
-                        onPressed: () => _openWithdrawDialog(availBal),
-                        icon: const Icon(Icons.outbox_outlined, size: 18),
-                        label: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppConfig.cardDark,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppConfig.cardBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.layers, size: 16, color: AppConfig.royalGold),
-                          SizedBox(width: 6),
-                          Text('Active Plan Capital', style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text('\$${activeCapital.toStringAsFixed(2)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                      Text('${_plans.length} Running Vault(s)', style: const TextStyle(color: AppConfig.royalGold, fontSize: 11)),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 32,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: AppConfig.coralRed),
-                            foregroundColor: AppConfig.coralRed,
-                            padding: EdgeInsets.zero,
-                          ),
-                          onPressed: _openCancelPlanDialog,
-                          child: const Text('Cancel Plan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppConfig.cardDark,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppConfig.emeraldMint.withOpacity(0.4)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.trending_up, size: 16, color: AppConfig.emeraldMint),
-                          SizedBox(width: 6),
-                          Text('Withdrawable Profit', style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text('\$${profitBal.toStringAsFixed(4)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppConfig.emeraldMint)),
-                      const Text('Accrued Plan Yield', style: TextStyle(color: AppConfig.textSecondary, fontSize: 11)),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 32,
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppConfig.emeraldMint,
-                            foregroundColor: AppConfig.bgNavy,
-                            padding: EdgeInsets.zero,
-                          ),
-                          onPressed: () => _openProfitToWalletDialog(savedProfit),
-                          child: const Text('Withdraw Profit', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (banner != null) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: (banner['isRejected'] == true ? AppConfig.coralRed : AppConfig.royalGold).withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: banner['isRejected'] == true ? AppConfig.coralRed : AppConfig.royalGold),
-              ),
-              child: Row(
-                children: [
-                  Icon(banner['isRejected'] == true ? Icons.error_outline : Icons.sync,
-                      size: 16, color: banner['isRejected'] == true ? AppConfig.coralRed : AppConfig.royalGold),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      banner['text'],
-                      style: TextStyle(
-                        color: banner['isRejected'] == true ? AppConfig.coralRed : AppConfig.royalGold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          const LivePayoutTickerCard(),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
-}
