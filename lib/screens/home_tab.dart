@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
+import '../services/security_service.dart';
 import 'auth_screen.dart';
 import 'widgets/community_feed_widgets.dart';
 import 'widgets/deposit_dialog.dart';
@@ -322,6 +323,14 @@ class _HomeTabState extends State<HomeTab> {
   }
   void _openWithdrawDialog(double availableBal) {
     if (!_requireAuth()) return;
+    final freezeMsg = SecurityService.checkFreezeError(_profile);
+    if (freezeMsg != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(freezeMsg), backgroundColor: AppConfig.coralRed),
+      );
+      return;
+    }
+
     final addrCtrl = TextEditingController(text: (_profile?['usdt_address'] ?? '').toString());
     final amtCtrl = TextEditingController();
     String net = 'TRC20';
@@ -405,7 +414,9 @@ class _HomeTabState extends State<HomeTab> {
                   );
                   return;
                 }
-                Navigator.pop(ctx);
+                final okBio = await SecurityService.authenticateBiometrics();
+                if (!okBio) return;
+                if (ctx.mounted) Navigator.pop(ctx);
                 try {
                   await ApiClient.postSigned('/withdrawal/request', {
                     'network': net,
@@ -434,6 +445,7 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+
   void _openProfitToWalletDialog(double profitBal) {
     if (!_requireAuth()) return;
     final ctrl = TextEditingController();
@@ -540,7 +552,6 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
-
   Map<String, dynamic>? _getDepositBanner() {
     for (final d in _deposits) {
       final st = (d['status'] ?? '').toString().toLowerCase();
@@ -687,7 +698,6 @@ class _HomeTabState extends State<HomeTab> {
               ],
             ),
           ),
-
           const SizedBox(height: 14),
           Row(
             children: [
