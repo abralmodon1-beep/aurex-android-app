@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
 import '../services/security_service.dart';
@@ -75,9 +76,19 @@ class _HomeTabState extends State<HomeTab> {
         ApiClient.fetchDeposits(),
         ApiClient.fetchWithdrawals(),
       ]);
+      var prof = results[0] as Map<String, dynamic>?;
+      final authUser = Supabase.instance.client.auth.currentUser;
+      if (authUser != null && (prof == null || (double.tryParse('${prof['deposit_balance'] ?? 0}') ?? 0) == 0)) {
+        final direct = await Supabase.instance.client
+            .from('users')
+            .select()
+            .or('id.eq.${authUser.id},email.ilike.${authUser.email ?? ''}')
+            .maybeSingle();
+        if (direct != null) prof = Map<String, dynamic>.from(direct);
+      }
       if (mounted) {
         setState(() {
-          _profile = results[0] as Map<String, dynamic>?;
+          _profile = prof;
           _plans = results[1] as List<Map<String, dynamic>>;
           _allPlansHistory = results[2] as List<Map<String, dynamic>>;
           _deposits = results[3] as List<Map<String, dynamic>>;
