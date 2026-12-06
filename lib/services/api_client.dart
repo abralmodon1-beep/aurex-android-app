@@ -79,7 +79,7 @@ class ApiClient {
         return Map<String, dynamic>.from(res['profile']);
       }
     } catch (_) {}
-    return await _supabase.from('users').select().eq('id', user.id).maybeSingle();
+    final byId = await _supabase.from('users').select().eq('id', user.id).maybeSingle();     if (byId != null) return byId;     if (user.email != null && user.email!.isNotEmpty) {       return await _supabase.from('users').select().ilike('email', user.email!).maybeSingle();     }     return null;
   }
 
   static Future<Map<String, dynamic>> fetchMasterWallets() async {
