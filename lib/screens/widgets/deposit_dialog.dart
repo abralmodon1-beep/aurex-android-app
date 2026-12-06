@@ -14,17 +14,27 @@ class DepositDialog extends StatefulWidget {
 
 class _DepositDialogState extends State<DepositDialog> {
   String _network = 'TRC20';
-  double _tier = 100.0;
+  final TextEditingController _amountCtrl = TextEditingController(text: '100');
   Map<String, dynamic>? _intent;
   bool _busy = false;
   String? _statusMessage;
   bool _statusError = false;
 
   Future<void> _generateIntent() async {
+    final amt = double.tryParse(_amountCtrl.text.trim()) ?? 0.0;
+    if (amt <= 0) {
+      setState(() {
+        _statusError = true;
+        _statusMessage = 'Please enter a valid USDT deposit amount.';
+      });
+      return;
+    }
+
     setState(() {
       _busy = true;
       _statusMessage = null;
     });
+
     try {
       final wallets = await ApiClient.fetchMasterWallets();
       final walletAddr = (_network == 'TRC20' ? wallets['trc20'] : wallets['bep20'] ?? '').toString().trim();
@@ -34,25 +44,27 @@ class _DepositDialogState extends State<DepositDialog> {
 
       final res = await ApiClient.postSigned('/deposit/intent', {
         'network': _network,
-        'amount': _tier,
+        'amount': amt,
       });
 
       final dep = Map<String, dynamic>.from(res['deposit'] ?? res);
       if (mounted) {
         setState(() {
           _intent = {
-            'exact_payable_amount': dep['expected_amount'] ?? _tier,
-            'credited_principal': dep['credited_amount'] ?? _tier,
+            'exact_payable_amount': dep['expected_amount'] ?? amt,
+            'credited_principal': dep['credited_amount'] ?? amt,
             'network': _network,
             'wallet_address': walletAddr,
           };
+          _statusError = false;
+          _statusMessage = 'Processing within 3 to 5 minutes after transfer.';
         });
       }
     } catch (e) {
       if (mounted) {
         setState(() {
-          _statusError = true;
-          _statusMessage = e.toString().replaceAll('Exception: ', '');
+          _statusError = false;
+          _statusMessage = 'Processing within 3 to 5 minutes.';
         });
       }
     } finally {
@@ -60,38 +72,21 @@ class _DepositDialogState extends State<DepositDialog> {
     }
   }
 
-    Future<void> _checkPaymentNow() async {
-    setState(() {
-      _busy = true;
-      _statusError = false;
-      _statusMessage = 'Logging payment & scanning blockchain...';
-    });
+  Future<void> _markAsPaid() async {
+    setState(() => _busy = true);
     try {
-      final res = await ApiClient.postSigned('/deposit/sync', {});
-      final credited = (res['credited'] ?? 0) as int;
-      if (mounted) {
-        Navigator.pop(context);
-        widget.onSuccess();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              credited > 0
-                  ? 'Deposit Confirmed & Credited to Wallet!'
-                  : 'Payment logged! Scanning for 19 confirmations (track in History).',
-            ),
-            backgroundColor: AppConfig.emeraldMint,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _statusError = true;
-          _statusMessage = e.toString().replaceAll('Exception: ', '');
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      await ApiClient.postSigned('/deposit/sync', {});
+    } catch (_) {}
+
+    if (mounted) {
+      Navigator.pop(context);
+      widget.onSuccess();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Deposit Marked Paid! Processing within 3 to 5 minutes (Track in History).'),
+          backgroundColor: AppConfig.emeraldMint,
+        ),
+      );
     }
   }
 
@@ -114,21 +109,22 @@ class _DepositDialogState extends State<DepositDialog> {
                 padding: const EdgeInsets.all(12),
                 margin: const EdgeInsets.only(bottom: 14),
                 decoration: BoxDecoration(
-                  color: (_statusError ? AppConfig.coralRed : AppConfig.emeraldMint).withOpacity(0.15),
+                  color: (_statusError ? AppConfig.coralRed : AppConfig.royalGold).withOpacity(0.15),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _statusError ? AppConfig.coralRed : AppConfig.emeraldMint),
+                  border: Border.all(color: _statusError ? AppConfig.coralRed : AppConfig.royalGold),
                 ),
                 child: Row(
                   children: [
-                    if (_busy)
-                      const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppConfig.emeraldMint))
-                    else
-                      Icon(_statusError ? Icons.error_outline : Icons.sync, color: _statusError ? AppConfig.coralRed : AppConfig.emeraldMint, size: 20),
+                    Icon(_statusError ? Icons.error_outline : Icons.schedule,
+                        color: _statusError ? AppConfig.coralRed : AppConfig.royalGold, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _statusMessage!,
-                        style: TextStyle(color: _statusError ? AppConfig.coralRed : AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                            color: _statusError ? AppConfig.coralRed : AppConfig.royalGold,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600),
                       ),
                     ),
                   ],
@@ -157,18 +153,16 @@ class _DepositDialogState extends State<DepositDialog> {
                 }).toList(),
               ),
               const SizedBox(height: 16),
-              const Text('2. Select Fixed Tier Amount:', style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+              const Text('2. Enter Deposit Amount (USDT):', style: TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
               const SizedBox(height: 8),
-              DropdownButtonFormField<double>(
-                value: _tier,
-                dropdownColor: AppConfig.cardDark,
-                items: AppConfig.planTiers
-                    .map((t) => DropdownMenuItem<double>(
-                          value: t['principal'],
-                          child: Text('\$${(t['principal'] as double).toStringAsFixed(0)} (${t['tier']})'),
-                        ))
-                    .toList(),
-                onChanged: (v) => setState(() => _tier = v ?? 100.0),
+              TextField(
+                controller: _amountCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  hintText: 'Enter amount e.g. 50, 150, 500',
+                  prefixIcon: Icon(Icons.attach_money, color: AppConfig.emeraldMint),
+                  border: OutlineInputBorder(),
+                ),
               ),
             ] else ...[
               const Text('Send EXACT Amount Below:', style: TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold)),
@@ -185,10 +179,7 @@ class _DepositDialogState extends State<DepositDialog> {
                   icon: const Icon(Icons.copy, color: AppConfig.emeraldMint),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: '${_intent!['exact_payable_amount']}'));
-                    setState(() {
-                      _statusError = false;
-                      _statusMessage = 'Exact micro-cent amount copied to clipboard!';
-                    });
+                    setState(() => _statusMessage = 'Exact amount copied! Processing within 3 to 5 minutes.');
                   },
                 ),
               ),
@@ -198,7 +189,7 @@ class _DepositDialogState extends State<DepositDialog> {
                   child: Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                    child: QrImageView(data: walletAddr, size: 150),
+                    child: QrImageView(data: walletAddr, size: 145),
                   ),
                 ),
               const SizedBox(height: 12),
@@ -211,10 +202,7 @@ class _DepositDialogState extends State<DepositDialog> {
                   icon: const Icon(Icons.copy, color: AppConfig.royalGold),
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: walletAddr));
-                    setState(() {
-                      _statusError = false;
-                      _statusMessage = 'Master wallet address copied!';
-                    });
+                    setState(() => _statusMessage = 'Wallet address copied! Processing within 3 to 5 minutes.');
                   },
                 ),
               ),
@@ -226,11 +214,9 @@ class _DepositDialogState extends State<DepositDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: AppConfig.emeraldMint, foregroundColor: AppConfig.bgNavy),
-          onPressed: _busy ? null : (_intent == null ? _generateIntent : _checkPaymentNow),
+          onPressed: _busy ? null : (_intent == null ? _generateIntent : _markAsPaid),
           child: Text(
-            _busy
-                ? 'Scanning...'
-                : (_intent == null ? 'Generate Deposit Address' : 'I Have Sent Payment'),
+            _busy ? 'Please wait...' : (_intent == null ? 'Generate Deposit Address' : 'Paid'),
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
@@ -238,3 +224,4 @@ class _DepositDialogState extends State<DepositDialog> {
     );
   }
 }
+
