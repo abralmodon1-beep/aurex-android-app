@@ -32,7 +32,23 @@ jobs:
 
       - name: Generate Android Wrapper & Enforce Release Keystore
         run: |
-          sed -i "s/^version:.*/version: 1.0.${{ github.run_number }}+${{ github.run_number }}/g" pubspec.yaml
+          VER="1.0.${{ github.run_number }}"
+          BUILD="${{ github.run_number }}"
+          python3 -c "
+          import re
+          with open('pubspec.yaml', 'r') as f:
+              txt = f.read()
+          txt = re.sub(r'^version:.*', f'version: {VER}+{BUILD}', txt, flags=re.M)
+          with open('pubspec.yaml', 'w') as f:
+              f.write(txt)
+          with open('lib/core/app_config.dart', 'r') as f:
+              cfg = f.read()
+          cfg = re.sub(r'appVersion\s*=\s*[\'\"][^\'\"]*[\'\"]', f'appVersion = \'{VER}\'', cfg)
+          with open('lib/core/app_config.dart', 'w') as f:
+              f.write(cfg)
+          "
+          grep "version:" pubspec.yaml
+          grep "appVersion" lib/core/app_config.dart
           flutter create --org com.aurex --project-name aurex_institutional --platforms android .
           rm -rf test
           sed -i 's/android:label="aurex_institutional"/android:label="Aurex"/g' android/app/src/main/AndroidManifest.xml
