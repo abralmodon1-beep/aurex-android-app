@@ -703,7 +703,6 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final isPk = widget.country == 'Pakistan';
@@ -734,34 +733,121 @@ class _CountryBankBindingScreenState extends State<CountryBankBindingScreen> {
   }
 }
 
-class AppUpdateScreen extends StatelessWidget {
+class AppUpdateScreen extends StatefulWidget {
   final String currentVersion;
   final String latestVersion;
   final String apkUrl;
   final String notes;
 
-  const AppUpdateScreen({super.key, required this.currentVersion, required this.latestVersion, required this.apkUrl, required this.notes});
+  const AppUpdateScreen({
+    super.key,
+    required this.currentVersion,
+    required this.latestVersion,
+    required this.apkUrl,
+    required this.notes,
+  });
+
+  @override
+  State<AppUpdateScreen> createState() => _AppUpdateScreenState();
+}
+
+class _AppUpdateScreenState extends State<AppUpdateScreen> {
+  bool _downloading = false;
+  double _progress = 0.0;
+  String _status = '';
+
+  Future<void> _downloadAndInstall() async {
+    if (widget.apkUrl.isEmpty) {
+      setState(() => _status = 'Update APK link not configured in Admin Panel yet.');
+      return;
+    }
+    setState(() {
+      _downloading = true;
+      _progress = 0.0;
+      _status = 'Downloading Aurex v${widget.latestVersion}...';
+    });
+    try {
+      final dir = await getTemporaryDirectory();
+      final savePath = '${dir.path}/aurex_v${widget.latestVersion}.apk';
+      await Dio().download(
+        widget.apkUrl,
+        savePath,
+        onReceiveProgress: (received, total) {
+          if (total > 0 && mounted) {
+            setState(() => _progress = received / total);
+          }
+        },
+      );
+      if (mounted) setState(() => _status = 'Opening Installer...');
+      await OpenFilex.open(savePath, type: 'application/vnd.android.package-archive');
+    } catch (e) {
+      if (mounted) setState(() => _status = 'Download failed: $e');
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final hasNew = widget.apkUrl.isNotEmpty && widget.latestVersion != widget.currentVersion;
+
     return Scaffold(
-      appBar: AppBar(backgroundColor: AppConfig.cardDark, title: const Text('Aurex OTA Update Center')),
+      appBar: AppBar(backgroundColor: AppConfig.cardDark, title: const Text('Aurex App Update Center')),
       body: Padding(
         padding: const EdgeInsets.all(20),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.verified_user, size: 50, color: AppConfig.emeraldMint),
-                const SizedBox(height: 10),
-                Text('Version v$currentVersion (Latest: v$latestVersion)', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                Text(notes, style: const TextStyle(fontSize: 12)),
-              ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Icon(hasNew ? Icons.system_update : Icons.verified_user,
+                        size: 52, color: hasNew ? AppConfig.royalGold : AppConfig.emeraldMint),
+                    const SizedBox(height: 12),
+                    Text(
+                      hasNew ? 'New Update Available: v${widget.latestVersion}' : 'You are up to date (v${widget.currentVersion})',
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 6),
+                    Text('Installed Version: v${widget.currentVersion}',
+                        style: const TextStyle(color: AppConfig.textSecondary, fontSize: 12)),
+                    const Divider(height: 24),
+                    Text(widget.notes, style: const TextStyle(fontSize: 13), textAlign: TextAlign.center),
+                  ],
+                ),
+              ),
             ),
-          ),
+            const SizedBox(height: 16),
+            if (_status.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(_status, textAlign: TextAlign.center, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12)),
+              ),
+            if (_downloading) ...[
+              LinearProgressIndicator(value: _progress, color: AppConfig.emeraldMint),
+              const SizedBox(height: 14),
+            ],
+            SizedBox(
+              height: 50,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: hasNew ? AppConfig.emeraldMint : AppConfig.royalGold,
+                  foregroundColor: AppConfig.bgNavy,
+                ),
+                onPressed: _downloading ? null : _downloadAndInstall,
+                icon: const Icon(Icons.download_rounded),
+                label: Text(
+                  _downloading
+                      ? 'Downloading ${(_progress * 100).toStringAsFixed(0)}%...'
+                      : (hasNew ? 'Download & Install v${widget.latestVersion}' : 'Re-install / Check Update'),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
