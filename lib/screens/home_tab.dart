@@ -298,8 +298,18 @@ class _HomeTabState extends State<HomeTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Manual Deposit Claim Desk', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    const Text('Manual Deposit Claim Desk', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _openClaimHistoryDialog(),
+                          icon: const Icon(Icons.history, size: 16, color: AppConfig.royalGold),
+                          label: const Text('History', style: TextStyle(color: AppConfig.royalGold, fontWeight: FontWeight.bold, fontSize: 12)),
+                        ),
+                        IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      ],
+                    ),
+
                   ],
                 ),
                 const Text('Submit uncredited transfer proof within 24 hours.',
