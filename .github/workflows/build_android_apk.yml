@@ -38,6 +38,7 @@ jobs:
           sed -i 's/gradle-[0-9.]*-all.zip/gradle-8.9-all.zip/g' android/gradle/wrapper/gradle-wrapper.properties
           echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/aurex-key.jks
           keytool -list -v -keystore android/app/aurex-key.jks -storepass Aurex2026Key | grep "SHA1:"
+          printf -- "-dontwarn com.google.mlkit.vision.text.chinese.**\n-dontwarn com.google.mlkit.vision.text.devanagari.**\n-dontwarn com.google.mlkit.vision.text.japanese.**\n-dontwarn com.google.mlkit.vision.text.korean.**\n" > android/app/proguard-rules.pro
           python3 -c '
           p = "android/app/build.gradle"
           s = open(p).read()
@@ -51,8 +52,10 @@ jobs:
               }
               buildTypes {"""
           s = s.replace("compileSdk = flutter.compileSdkVersion", "compileSdk = 36").replace("compileSdkVersion flutter.compileSdkVersion", "compileSdkVersion 36")
+          s = s.replace("ndkVersion = flutter.ndkVersion", "ndkVersion = \"27.0.12077973\"").replace("ndkVersion flutter.ndkVersion", "ndkVersion \"27.0.12077973\"")
           s = s.replace("minSdk = flutter.minSdkVersion", "minSdk = 23").replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 23")
           s = s.replace("    buildTypes {", cfg).replace("signingConfigs.debug", "signingConfigs.release")
+          s = s.replace("signingConfig = signingConfigs.release", "signingConfig = signingConfigs.release\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"")
           open(p, "w").write(s)
           '
 
@@ -69,4 +72,3 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/flutter-apk/app-release.apk.sha256
-
