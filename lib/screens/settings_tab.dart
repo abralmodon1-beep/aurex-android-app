@@ -764,7 +764,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
     setState(() {
       _downloading = true;
       _progress = 0.0;
-      _status = 'Downloading Aurex v${widget.latestVersion}...';
+      _status = 'Connecting to server...';
     });
     try {
       final dir = await getTemporaryDirectory();
@@ -773,15 +773,22 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
         widget.apkUrl,
         savePath,
         onReceiveProgress: (received, total) {
-          if (total > 0 && mounted) {
-            setState(() => _progress = received / total);
+          if (mounted) {
+            final mb = (received / (1024 * 1024)).toStringAsFixed(1);
+            setState(() {
+              if (total > 0) _progress = received / total;
+              _status = 'Downloading: $mb MB...';
+            });
           }
         },
       );
-      if (mounted) setState(() => _status = 'Opening Installer...');
-      await OpenFilex.open(savePath, type: 'application/vnd.android.package-archive');
+      if (mounted) setState(() => _status = 'Download Complete! Launching Android Installer...');
+      final result = await OpenFilex.open(savePath, type: 'application/vnd.android.package-archive');
+      if (result.type != ResultType.done && mounted) {
+        setState(() => _status = 'Tap "Allow from this source" in Phone Settings, then tap button again. (${result.message})');
+      }
     } catch (e) {
-      if (mounted) setState(() => _status = 'Download failed: $e');
+      if (mounted) setState(() => _status = 'Download failed: Check APK direct link.');
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
@@ -824,10 +831,10 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             if (_status.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text(_status, textAlign: TextAlign.center, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12)),
+                child: Text(_status, textAlign: TextAlign.center, style: const TextStyle(color: AppConfig.emeraldMint, fontSize: 12, fontWeight: FontWeight.w600)),
               ),
             if (_downloading) ...[
-              LinearProgressIndicator(value: _progress, color: AppConfig.emeraldMint),
+              LinearProgressIndicator(value: _progress > 0 ? _progress : null, color: AppConfig.emeraldMint),
               const SizedBox(height: 14),
             ],
             SizedBox(
@@ -841,7 +848,7 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 icon: const Icon(Icons.download_rounded),
                 label: Text(
                   _downloading
-                      ? 'Downloading ${(_progress * 100).toStringAsFixed(0)}%...'
+                      ? 'Downloading...'
                       : (hasNew ? 'Download & Install v${widget.latestVersion}' : 'Re-install / Check Update'),
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
