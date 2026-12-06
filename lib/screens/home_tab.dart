@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_config.dart';
 import '../services/api_client.dart';
 import '../services/security_service.dart';
@@ -68,21 +67,23 @@ class _HomeTabState extends State<HomeTab> {
       if (mounted) setState(() => _loading = false);
       return;
     }
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        ApiClient.fetchUserProfile(),
+        ApiClient.fetchActivePlans(),
+        ApiClient.fetchAllPlansHistory(),
+        ApiClient.fetchDeposits(),
+        ApiClient.fetchWithdrawals(),
+      ]);
+      var prof = results[0] as Map<String, dynamic>?;
+      final authUser = Supabase.instance.client.auth.currentUser;
+      if (authUser != null) {
+        try {
+          final rows = await Supabase.instance.client
+              .from('users')
               .select()
               .or('id.eq.${authUser.id}${authUser.email != null ? ',email.ilike.${authUser.email}' : ''}');
-          for (final r in rows) {
-            final m = Map<String, dynamic>.from(r);
-            final curBal = double.tryParse('${prof?['deposit_balance'] ?? 0}') ?? 0;
-            final newBal = double.tryParse('${m['deposit_balance'] ?? 0}') ?? 0;
-            if (prof == null || newBal > curBal || m['id'] == authUser.id) {
-              prof = {...?prof, ...m, 'deposit_balance': newBal > curBal ? newBal : curBal};
-            }
-          }
-        } catch (_) {}
-      }
-      if (mounted) {
-        setState(() {
-          _profile = prof;
           _plans = results[1] as List<Map<String, dynamic>>;
           _allPlansHistory = results[2] as List<Map<String, dynamic>>;
           _deposits = results[3] as List<Map<String, dynamic>>;
