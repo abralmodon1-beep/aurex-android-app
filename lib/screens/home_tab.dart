@@ -79,16 +79,6 @@ class _HomeTabState extends State<HomeTab> {
       ]);
       var prof = results[0] as Map<String, dynamic>?;
       final authUser = Supabase.instance.client.auth.currentUser;
-      if (authUser != null && (prof == null || (double.tryParse('${prof['deposit_balance'] ?? 0}') ?? 0) == 0)) {
-        final direct = await Supabase.instance.client
-            .from('users')
-            .select()
-            .or('id.eq.${authUser.id},email.ilike.${authUser.email ?? ''}')
-            .maybeSingle();
-        if (direct != null) prof = Map<String, dynamic>.from(direct);
-      }
-           var prof = results[0] as Map<String, dynamic>?;
-      final authUser = Supabase.instance.client.auth.currentUser;
       if (authUser != null) {
         try {
           final rows = await Supabase.instance.client
