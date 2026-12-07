@@ -27,6 +27,8 @@ class HomeTab extends StatefulWidget {
 class _HomeTabState extends State<HomeTab> {
   Map<String, dynamic>? _profile;
   List<Map<String, dynamic>> _activePlans = [];
+  List<Map<String, dynamic>> _allPlans = [];
+  List<Map<String, dynamic>> _profitClaims = [];
   List<Map<String, dynamic>> _deposits = [];
   List<Map<String, dynamic>> _withdrawals = [];
   double _liveProfit = 0.0;
@@ -85,6 +87,8 @@ class _HomeTabState extends State<HomeTab> {
         setState(() {
           _profile = null;
           _activePlans = [];
+          _allPlans = [];
+          _profitClaims = [];
           _deposits = [];
           _withdrawals = [];
           _liveProfit = 0.0;
@@ -96,9 +100,11 @@ class _HomeTabState extends State<HomeTab> {
     try {
       final res = await ApiService.postSigned('/user/profile', {});
       final prof = res['profile'] is Map ? Map<String, dynamic>.from(res['profile']) : await ApiService.fetchUserProfile();
-      final plans = res['plans'] is List
+      final active = res['plans'] is List
           ? List<Map<String, dynamic>>.from(res['plans'])
           : await ApiService.fetchTable('user_plans', status: 'active');
+      final allP = await ApiService.fetchTable('user_plans');
+      final claims = await ApiService.fetchTable('plan_claims');
       final deps = res['deposits'] is List
           ? List<Map<String, dynamic>>.from(res['deposits'])
           : await ApiService.fetchTable('deposits');
@@ -109,7 +115,9 @@ class _HomeTabState extends State<HomeTab> {
       if (mounted) {
         setState(() {
           _profile = prof;
-          _activePlans = plans;
+          _activePlans = active;
+          _allPlans = allP.isNotEmpty ? allP : active;
+          _profitClaims = claims;
           _deposits = deps;
           _withdrawals = wds;
           _liveProfit = _calcLiveProfit();
@@ -164,7 +172,7 @@ class _HomeTabState extends State<HomeTab> {
                   context: context,
                   isScrollControlled: true,
                   backgroundColor: AppColors.cardDark,
-                  builder: (_) => HomeHistorySheet(deposits: _deposits, plans: _activePlans, withdrawals: _withdrawals),
+                  builder: (_) => HomeHistorySheet(deposits: _deposits, withdrawals: _withdrawals),
                 );
               },
               onClaim: () async {
@@ -192,9 +200,14 @@ class _HomeTabState extends State<HomeTab> {
                   child: HomeCapitalCard(
                     capital: cap,
                     count: _activePlans.length,
-                    onCancel: () async {
-                      if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-                      HomePlanDialogs.showCancelDialog(context, plan: _activePlans.first, onDone: _loadAll);
+                    onTapPlans: () async {
+                      if (!await _ensureAuth() || !mounted) return;
+                      HomePlanDialogs.showActivePlansSheet(
+                        context,
+                        activePlans: _activePlans,
+                        allPlans: _allPlans,
+                        onDone: _loadAll,
+                      );
                     },
                   ),
                 ),
@@ -202,9 +215,15 @@ class _HomeTabState extends State<HomeTab> {
                 Expanded(
                   child: HomeProfitCard(
                     profit: _liveProfit,
-                    onWithdrawProfit: () async {
-                      if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-                      HomePlanDialogs.showTransferProfitDialog(context, plan: _activePlans.first, profit: _liveProfit, onDone: _loadAll);
+                    onTapYield: () async {
+                      if (!await _ensureAuth() || !mounted) return;
+                      HomePlanDialogs.showYieldPlansSheet(
+                        context,
+                        activePlans: _activePlans,
+                        profitClaims: _profitClaims,
+                        totalProfit: _liveProfit,
+                        onDone: _loadAll,
+                      );
                     },
                   ),
                 ),
