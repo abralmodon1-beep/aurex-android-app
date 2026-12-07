@@ -1,103 +1,195 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'core/app_colors.dart';
 import 'core/app_config.dart';
 import 'screens/main_shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-  ));
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     anonKey: AppConfig.supabaseAnonKey,
   );
-  runApp(const AurexApp());
+  runApp(const AurexInstitutionalApp());
 }
 
-class AurexApp extends StatelessWidget {
-  const AurexApp({super.key});
+class AurexInstitutionalApp extends StatelessWidget {
+  const AurexInstitutionalApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final baseTextTheme = GoogleFonts.plusJakartaSansTextTheme(ThemeData.dark().textTheme);
+    final base = ThemeData.dark();
     return MaterialApp(
-      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: AppConfig.bgNavy,
-        primaryColor: AppConfig.emeraldMint,
-        textTheme: baseTextTheme.apply(bodyColor: AppConfig.textPrimary, displayColor: AppConfig.textPrimary),
-        snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
-        cardTheme: CardThemeData(
-          color: AppConfig.cardDark,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: AppConfig.cardBorder, width: 1),
-          ),
+      title: AppConfig.appName,
+      theme: base.copyWith(
+        scaffoldBackgroundColor: AppColors.bgNavy,
+        cardColor: AppColors.cardDark,
+        textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
+          bodyColor: Colors.white,
+          displayColor: Colors.white,
         ),
         colorScheme: const ColorScheme.dark(
-          primary: AppConfig.emeraldMint,
-          secondary: AppConfig.royalGold,
-          error: AppConfig.coralRed,
-          surface: AppConfig.cardDark,
+          primary: AppColors.emeraldMint,
+          secondary: AppColors.royalGold,
+          surface: AppColors.cardDark,
         ),
       ),
-      home: const LuxurySplashScreen(),
+      home: const AurexSplashScreen(),
     );
   }
 }
 
-class LuxurySplashScreen extends StatefulWidget {
-  const LuxurySplashScreen({super.key});
+class AurexSplashScreen extends StatefulWidget {
+  const AurexSplashScreen({super.key});
 
   @override
-  State<LuxurySplashScreen> createState() => _LuxurySplashScreenState();
+  State<AurexSplashScreen> createState() => _AurexSplashScreenState();
 }
 
-class _LuxurySplashScreenState extends State<LuxurySplashScreen> with TickerProviderStateMixin {
-  late final AnimationController _progressCtrl;
+class _AurexSplashScreenState extends State<AurexSplashScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+  late final Animation<double> _scaleAnim;
+  late final Animation<double> _fadeAnim;
+  Timer? _navTimer;
 
   @override
   void initState() {
     super.initState();
-    _progressCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..forward();
-    Timer(const Duration(seconds: 2), () {
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    )..forward();
+
+    _scaleAnim = Tween<double>(begin: 0.82, end: 1.0).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic),
+    );
+    _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeIn),
+    );
+
+    // Exact 3-second splash screen duration
+    _navTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const MainShell()));
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 450),
+          pageBuilder: (_, __, ___) => const MainShell(),
+          transitionsBuilder: (_, anim, __, child) =>
+              FadeTransition(opacity: anim, child: child),
+        ),
+      );
     });
   }
 
   @override
   void dispose() {
-    _progressCtrl.dispose();
+    _navTimer?.cancel();
+    _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.shield_moon_outlined, size: 60, color: AppConfig.emeraldMint),
-            const SizedBox(height: 18),
-            const Text('AUREX INSTITUTIONAL', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 3)),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: 180,
-              child: AnimatedBuilder(
-                animation: _progressCtrl,
-                builder: (_, __) => LinearProgressIndicator(value: _progressCtrl.value, color: AppConfig.royalGold),
-              ),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0.0, -0.15),
+            radius: 1.15,
+            colors: [
+              Color(0xFF13223D),
+              Color(0xFF0A0F1C),
+              Color(0xFF050811),
+            ],
+          ),
+        ),
+        child: FadeTransition(
+          opacity: _fadeAnim,
+          child: ScaleTransition(
+            scale: _scaleAnim,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 108,
+                  height: 108,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF182A4A), Color(0xFF0B1222)],
+                    ),
+                    border: Border.all(color: AppColors.royalGold, width: 2.2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.emeraldMint.withValues(alpha: 0.28),
+                        blurRadius: 32,
+                        spreadRadius: 4,
+                      ),
+                      BoxShadow(
+                        color: AppColors.royalGold.withValues(alpha: 0.22),
+                        blurRadius: 20,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.account_balance,
+                    size: 50,
+                    color: AppColors.royalGold,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Text(
+                  'AUREX',
+                  style: TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 6,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'INSTITUTIONAL VAULT',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 3.5,
+                    color: AppColors.emeraldMint,
+                  ),
+                ),
+                const SizedBox(height: 36),
+                SizedBox(
+                  width: 140,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: const LinearProgressIndicator(
+                      minHeight: 3.5,
+                      backgroundColor: Color(0xFF1A253B),
+                      color: AppColors.royalGold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Initializing Encrypted Ledger...',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
