@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
+import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 
 class BanksWalletsScreen extends StatefulWidget {
@@ -61,7 +62,8 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
     final code = _codeForCountry(widget.country);
     double rate = code == 'PKR' ? 278.5 : (code == 'AED' ? 3.67 : (code == 'SAR' ? 3.75 : (code == 'GBP' ? 0.79 : 1.0)));
     try {
-      final res = await http.get(Uri.parse('https://coingecko.com{code.toLowerCase()}')).timeout(const Duration(seconds: 5));
+      final url = 'https://coingecko.com{code.toLowerCase()}';
+      final res = await http.get(Uri.parse(url)).timeout(const Duration(seconds: 5));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         final fetched = double.tryParse('${data['tether']?[code.toLowerCase()] ?? 0}') ?? 0.0;
@@ -73,12 +75,11 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
   }
 
   Future<void> _loadHistory() async {
-    final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
-    if (user == null) return;
     try {
-      final uid = '${widget.profile?['id'] ?? user.id}';
-      final res = await Supabase.instance.client.from('withdrawals').select().or('user_id.eq.${user.id},user_id.eq.$uid').order('created_at', ascending: false).limit(40);
-      if (mounted) setState(() => _payoutHistory = List<Map<String, dynamic>>.from(res));
+      final res = await ApiService.postSigned('/user/profile', {});
+      if (mounted && res['withdrawals'] is List) {
+        setState(() => _payoutHistory = List<Map<String, dynamic>>.from(res['withdrawals']));
+      }
     } catch (_) {}
   }
 
@@ -212,32 +213,19 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
                             setSheet(() { bannerError = true; bannerMsg = 'Minimum withdrawal is \$20 USDT.'; });
                             return;
                           }
-                          final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
-                          if (user == null) return;
                           setSheet(() { busy = true; bannerMsg = null; });
                           try {
-                            final uid = '${widget.profile?['id'] ?? user.id}';
-                            final row = await Supabase.instance.client.from('users').select('deposit_balance').eq('id', uid).single();
-                            final bal = double.tryParse('${row['deposit_balance'] ?? 0}') ?? 0.0;
-                            if (bal < amt) {
-                              setSheet(() { busy = false; bannerError = true; bannerMsg = 'Insufficient balance (\$${bal.toStringAsFixed(2)}).'; });
-                              return;
-                            }
                             _savedAccounts[provider] = {'title': nameCtrl.text.trim(), 'account': accCtrl.text.trim(), 'iban': ibanCtrl.text.trim()};
                             await _persistAccounts();
-                            await Supabase.instance.client.from('users').update({'deposit_balance': bal - amt}).eq('id', uid);
-                            await Supabase.instance.client.from('withdrawals').insert({
-                              'user_id': uid,
+                            await ApiService.postSigned('/withdrawal/request', {
                               'network': '$provider ($_currencyCode)',
-                              'gross_amount': amt,
                               'wallet_address': '${nameCtrl.text.trim()} • ${accCtrl.text.trim()}',
-                              'status': 'pending',
-                              'created_at': DateTime.now().toUtc().toIso8601String(),
+                              'gross_amount': amt,
                             });
                             await _loadHistory();
                             setSheet(() { busy = false; bannerError = false; bannerMsg = 'Withdraw of \$${amt.toStringAsFixed(2)} (${(amt * _usdtRate).toStringAsFixed(0)} $_currencyCode) submitted!'; });
                           } catch (e) {
-                            setSheet(() { busy = false; bannerError = true; bannerMsg = 'Withdraw error: $e'; });
+                            setSheet(() { busy = false; bannerError = true; bannerMsg = '${'$e'.replaceAll('Exception:', '').trim()}'; });
                           }
                         },
                         child: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold)),
