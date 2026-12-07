@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../core/app_colors.dart';
+import '../../core/app_config.dart';
 
 class AppUpdateScreen extends StatefulWidget {
   final String currentVersion;
@@ -30,22 +30,34 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
   String? _statusMsg;
   bool _isError = false;
 
+  bool _isNewer(String remote, String local) {
+    final r = remote.replaceAll(RegExp(r'[^0-9.]'), '').split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final l = local.replaceAll(RegExp(r'[^0-9.]'), '').split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    for (int i = 0; i < 3; i++) {
+      final rv = i < r.length ? r[i] : 0;
+      final lv = i < l.length ? l[i] : 0;
+      if (rv > lv) return true;
+      if (rv < lv) return false;
+    }
+    return false;
+  }
+
   Future<void> _downloadAndInstall() async {
-    final targetUrl = widget.apkUrl.isNotEmpty
+    final targetUrl = widget.apkUrl.startsWith('http')
         ? widget.apkUrl
-        : 'https://workers.dev';
+        : '${AppConfig.workerBaseUrl}/download-apk';
 
     setState(() {
       _downloading = true;
       _progress = 0.0;
       _isError = false;
-      _statusMsg = 'Connecting to Aurex High-Speed Edge Server...';
+      _statusMsg = 'Downloading v${widget.latestVersion} from Aurex Edge...';
     });
 
     try {
       final client = http.Client();
       final req = http.Request('GET', Uri.parse(targetUrl));
-      final res = await client.send(req).timeout(const Duration(seconds: 60));
+      final res = await client.send(req).timeout(const Duration(seconds: 90));
 
       if (res.statusCode != 200) {
         throw Exception('Server returned ${res.statusCode}');
@@ -53,17 +65,18 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
 
       final total = res.contentLength ?? 0;
       int received = 0;
-      final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/aurex_update.apk');
-      final sink = file.openWrite();
+      final dir = await getExternalStorageDirectory() ?? await getTemporaryDirectory();
+      final file = File('${dir.path}/aurex_v${widget.latestVersion}.apk');
+      if (await file.exists()) await file.delete();
 
+      final sink = file.openWrite();
       await for (final chunk in res.stream) {
         sink.add(chunk);
         received += chunk.length;
         if (mounted && total > 0) {
           setState(() {
             _progress = (received / total).clamp(0.0, 1.0);
-            _statusMsg = 'Downloading APK... ${(_progress * 100).toStringAsFixed(0)}%';
+            _statusMsg = 'Downloading... ${(_progress * 100).toStringAsFixed(0)}%';
           });
         }
       }
@@ -75,14 +88,17 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
         _downloading = false;
         _progress = 1.0;
         _isError = false;
-        _statusMsg = 'Download Complete! Launching Android Installer...';
+        _statusMsg = 'Opening Android Package Installer...';
       });
 
-      final result = await OpenFilex.open(file.path);
+      final result = await OpenFilex.open(
+        file.path,
+        type: 'application/vnd.android.package-archive',
+      );
       if (result.type != ResultType.done && mounted) {
         setState(() {
           _isError = true;
-          _statusMsg = 'Allow "Install Unknown Apps" permission, or tap Browser Download below.';
+          _statusMsg = 'Enable "Install unknown apps" for Aurex in phone settings, then tap Update again.';
         });
       }
     } catch (e) {
@@ -90,28 +106,20 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
         setState(() {
           _downloading = false;
           _isError = true;
-          _statusMsg = 'In-app download failed ($e). Use Browser Download below.';
+          _statusMsg = 'Update download failed: ${'$e'.replaceAll('Exception:', '').trim()}';
         });
       }
     }
   }
 
-  Future<void> _openInBrowser() async {
-    final targetUrl = widget.apkUrl.isNotEmpty
-        ? widget.apkUrl
-        : 'https://workers.dev';
-    final uri = Uri.parse(targetUrl);
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasNew = widget.latestVersion.trim() != widget.currentVersion.trim();
+    final hasNew = _isNewer(widget.latestVersion, widget.currentVersion);
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.cardDark,
-        title: const Text('Aurex App Update Center'),
+        title: const Text('System Update'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(18),
@@ -131,9 +139,9 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                 Row(
                   children: [
                     Icon(
-                      hasNew ? Icons.new_releases : Icons.verified,
+                      hasNew ? Icons.system_update : Icons.check_circle,
                       color: hasNew ? AppColors.royalGold : AppColors.emeraldMint,
-                      size: 32,
+                      size: 34,
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -141,13 +149,12 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            hasNew
-                                ? 'New Update Available: v${widget.latestVersion}'
-                                : 'Installed Version: v${widget.currentVersion}',
+                            hasNew ? 'New Update Available: v${widget.latestVersion}' : 'Your App is Up to Date',
                             style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
                           ),
+                          const SizedBox(height: 3),
                           Text(
-                            'Current: v${widget.currentVersion}  •  Latest: v${widget.latestVersion}',
+                            'Installed Version: v${widget.currentVersion}',
                             style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                           ),
                         ],
@@ -155,13 +162,15 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
                     ),
                   ],
                 ),
-                const Divider(height: 24, color: AppColors.cardBorder),
-                const Text('Release Notes:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                const SizedBox(height: 6),
-                Text(
-                  widget.notes,
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
-                ),
+                if (hasNew) ...[
+                  const Divider(height: 24, color: AppColors.cardBorder),
+                  const Text('What’s New:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.notes,
+                    style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+                  ),
+                ],
               ],
             ),
           ),
@@ -197,30 +206,20 @@ class _AppUpdateScreenState extends State<AppUpdateScreen> {
             ),
             const SizedBox(height: 16),
           ],
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.emeraldMint,
-              foregroundColor: AppColors.bgNavy,
-              padding: const EdgeInsets.symmetric(vertical: 15),
+          if (hasNew)
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.emeraldMint,
+                foregroundColor: AppColors.bgNavy,
+                padding: const EdgeInsets.symmetric(vertical: 15),
+              ),
+              onPressed: _downloading ? null : _downloadAndInstall,
+              icon: const Icon(Icons.download_for_offline),
+              label: Text(
+                'Update Now (v${widget.latestVersion})',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+              ),
             ),
-            onPressed: _downloading ? null : _downloadAndInstall,
-            icon: const Icon(Icons.download_for_offline),
-            label: Text(
-              hasNew ? 'Download & Install v${widget.latestVersion}' : 'Download Latest APK',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: AppColors.royalGold),
-              foregroundColor: AppColors.royalGold,
-              padding: const EdgeInsets.symmetric(vertical: 13),
-            ),
-            onPressed: _openInBrowser,
-            icon: const Icon(Icons.open_in_browser),
-            label: const Text('Download via Browser (Fast Mirror)', style: TextStyle(fontWeight: FontWeight.bold)),
-          ),
         ],
       ),
     );
