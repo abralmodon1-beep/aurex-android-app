@@ -20,7 +20,6 @@ import 'usdt_withdraw_dialog.dart';
 
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key});
-
   @override
   State<HomeTab> createState() => _HomeTabState();
 }
@@ -54,6 +53,7 @@ class _HomeTabState extends State<HomeTab> {
 
   double _resolveRate(Map<String, dynamic> p) {
     final raw = double.tryParse('${p['daily_rate'] ?? 0}') ?? 0.0;
+    if (raw >= 1.0) return raw / 100.0;
     if (raw > 0) return raw;
     final tier = '${p['plan_tier'] ?? p['tier'] ?? ''}'.toLowerCase();
     if (tier.contains('diamond')) return 0.06;
@@ -63,12 +63,12 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   double _calcLiveProfit() {
-    double sum = 0.0;
+    double sum = double.tryParse('${_profile?['withdrawable_balance'] ?? 0}') ?? 0.0;
     final now = DateTime.now().toUtc();
     for (final p in _activePlans) {
-      final amt = double.tryParse('${p['amount'] ?? p['principal'] ?? 0}') ?? 0.0;
+      final amt = double.tryParse('${p['principal'] ?? p['amount'] ?? 0}') ?? 0.0;
       final rate = _resolveRate(p);
-      final start = DateTime.tryParse('${p['last_claim_at'] ?? p['activated_at'] ?? p['created_at'] ?? ''}')?.toUtc();
+      final start = DateTime.tryParse('${p['last_payout_at'] ?? p['last_claim_at'] ?? p['created_at'] ?? ''}')?.toUtc();
       if (start == null || amt <= 0) continue;
       final elapsedSec = now.difference(start).inSeconds.clamp(0, 30 * 86400);
       final exactDays = elapsedSec / 86400.0;
@@ -79,8 +79,7 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadAll() async {
-    final client = Supabase.instance.client;
-    final user = client.auth.currentUser ?? AuthService.currentUser;
+    final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
     if (user == null) {
       if (mounted) {
         setState(() {
@@ -93,44 +92,39 @@ class _HomeTabState extends State<HomeTab> {
       }
       return;
     }
+
     try {
-      Map<String, dynamic>? prof = await ApiService.fetchUserProfile();
-      if (prof == null && user.email != null) {
-        final byEmail = await client.from('users').select().eq('email', user.email!).maybeSingle();
-        if (byEmail != null) prof = Map<String, dynamic>.from(byEmail);
-      }
-      final uid = '${prof?['id'] ?? user.id}';
-      final plansRes = await client
-          .from('user_plans')
-          .select()
-          .or('user_id.eq.${user.id},user_id.eq.$uid')
-          .eq('status', 'active')
-          .order('created_at', ascending: false);
-      final depsRes = await client
-          .from('deposits')
-          .select()
-          .or('user_id.eq.${user.id},user_id.eq.$uid')
-          .order('created_at', ascending: false)
-          .limit(50);
-      final wdsRes = await client
-          .from('withdrawals')
-          .select()
-          .or('user_id.eq.${user.id},user_id.eq.$uid')
-          .order('created_at', ascending: false)
-          .limit(50);
+      final res = await ApiService.postSigned('/user/profile', {});
+      final prof = res['profile'] is Map ? Map<String, dynamic>.from(res['profile']) : await ApiService.fetchUserProfile();
+      final plans = res['plans'] is List
+          ? List<Map<String, dynamic>>.from(res['plans'])
+          : await ApiService.fetchTable('user_plans', status: 'active');
+      final deps = res['deposits'] is List
+          ? List<Map<String, dynamic>>.from(res['deposits'])
+          : await ApiService.fetchTable('deposits');
+      final wds = res['withdrawals'] is List
+          ? List<Map<String, dynamic>>.from(res['withdrawals'])
+          : await ApiService.fetchTable('withdrawals');
 
       if (mounted) {
         setState(() {
           _profile = prof;
-          _activePlans = List<Map<String, dynamic>>.from(plansRes);
-          _deposits = List<Map<String, dynamic>>.from(depsRes);
-          _withdrawals = List<Map<String, dynamic>>.from(wdsRes);
+          _activePlans = plans;
+          _deposits = deps;
+          _withdrawals = wds;
           _liveProfit = _calcLiveProfit();
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      final prof = await ApiService.fetchUserProfile();
+      if (prof != null && mounted) {
+        setState(() {
+          _profile = prof;
+          _liveProfit = _calcLiveProfit();
+        });
+      }
+    }
   }
-
   Future<bool> _ensureAuth() async {
     if (AuthService.isLoggedIn) return true;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
@@ -141,7 +135,10 @@ class _HomeTabState extends State<HomeTab> {
   @override
   Widget build(BuildContext context) {
     final bal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
-    final cap = _activePlans.fold<double>(0.0, (s, p) => s + (double.tryParse('${p['amount'] ?? p['principal'] ?? 0}') ?? 0.0));
+    final cap = _activePlans.fold<double>(
+      0.0,
+      (s, p) => s + (double.tryParse('${p['principal'] ?? p['amount'] ?? 0}') ?? 0.0),
+    );
 
     return VaultBgCanvas(
       child: RefreshIndicator(
@@ -221,4 +218,3 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 }
-
