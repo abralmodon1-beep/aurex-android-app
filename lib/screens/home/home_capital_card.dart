@@ -4,52 +4,80 @@ import '../../core/app_colors.dart';
 class HomeCapitalCard extends StatelessWidget {
   final double capital;
   final int count;
-  final VoidCallback onCancel;
+  final VoidCallback onTapPlans;
 
   const HomeCapitalCard({
     super.key,
     required this.capital,
     required this.count,
-    required this.onCancel,
+    required this.onTapPlans,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardDark,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.layers, size: 16, color: AppColors.royalGold),
-              SizedBox(width: 6),
-              Text('Active Plan Capital', style: TextStyle(color: AppColors.textSecondary, fontSize: 11)),
-            ],
+    return InkWell(
+      onTap: onTapPlans,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [AppColors.cardDark, AppColors.royalGold.withValues(alpha: 0.12)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          const SizedBox(height: 8),
-          Text('\$${capital.toStringAsFixed(2)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          Text('$count Running Vault(s)', style: const TextStyle(color: AppColors.royalGold, fontSize: 11)),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 32,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppColors.coralRed),
-                foregroundColor: AppColors.coralRed,
-                padding: EdgeInsets.zero,
-              ),
-              onPressed: onCancel,
-              child: const Text('Cancel Plan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.45)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: AppColors.royalGold.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.pie_chart_outline, color: AppColors.royalGold, size: 15),
+                ),
+                const SizedBox(width: 7),
+                const Expanded(
+                  child: Text(
+                    'Active Plans',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 10),
+            Text(
+              '\$${capital.toStringAsFixed(2)}',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '$count Active Plan(s)',
+              style: const TextStyle(fontSize: 11, color: AppColors.royalGold, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: AppColors.royalGold.withValues(alpha: 0.75)),
+                  foregroundColor: AppColors.royalGold,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: onTapPlans,
+                child: const Text('View Plans', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
