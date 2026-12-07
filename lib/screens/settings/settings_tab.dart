@@ -33,23 +33,31 @@ class _SettingsTabState extends State<SettingsTab> {
     super.initState();
     _load();
   }
+  bool _isNewer(String remote, String local) {
+    final r = remote.replaceAll(RegExp(r'[^0-9.]'), '').split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final l = local.replaceAll(RegExp(r'[^0-9.]'), '').split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    for (int i = 0; i < 3; i++) {
+      final rv = i < r.length ? r[i] : 0;
+      final lv = i < l.length ? l[i] : 0;
+      if (rv > lv) return true;
+      if (rv < lv) return false;
+    }
+    return false;
+  }
+
   Future<void> _fetchReleaseInfo() async {
     String ver = AppConfig.appVersion.trim();
-    final String url = ['https://workers.dev', 'download-apk'].join('/');
+    String url = '${AppConfig.workerBaseUrl}/download-apk';
     String notes = 'Latest institutional vault update.';
 
     try {
-      final apiUri = Uri.parse(['https://github.com', AppConfig.githubRepo, 'releases/latest'].join('/'));
-      final ghRes = await http.get(
-        apiUri,
-        headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'Aurex-Institutional-App'},
-      ).timeout(const Duration(seconds: 8));
-
-      if (ghRes.statusCode == 200) {
-        final data = jsonDecode(ghRes.body);
-        final tag = '${data['tag_name'] ?? ''}'.replaceAll(RegExp(r'^[vV]'), '').trim();
-        if (tag.isNotEmpty && tag.toLowerCase() != 'latest') ver = tag;
-        if ('${data['body'] ?? ''}'.trim().isNotEmpty) notes = '${data['body']}'.trim();
+      final res = await http.get(Uri.parse('${AppConfig.workerBaseUrl}/latest-release')).timeout(const Duration(seconds: 7));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final remoteVer = '${data['latest_version'] ?? ''}'.trim();
+        if (remoteVer.isNotEmpty && _isNewer(remoteVer, ver)) ver = remoteVer;
+        if ('${data['apk_url'] ?? ''}'.startsWith('http')) url = '${data['apk_url']}';
+        if ('${data['notes'] ?? ''}'.trim().isNotEmpty) notes = '${data['notes']}'.trim();
       }
     } catch (_) {}
 
@@ -95,7 +103,7 @@ class _SettingsTabState extends State<SettingsTab> {
     final loggedIn = AuthService.isLoggedIn;
     final isVerified = '${_profile?['kyc_status']}' == 'verified';
     final country = '${_profile?['kyc_country'] ?? 'Pakistan'}';
-    final hasNew = _latestVersion != null && _latestVersion != AppConfig.appVersion;
+    final hasNew = _latestVersion != null && _isNewer(_latestVersion!, AppConfig.appVersion);
     final displayName = '${_profile?['full_name'] ?? _profile?['name'] ?? 'Manage Name, Photo & Account'}';
 
     return ListView(
@@ -173,7 +181,7 @@ class _SettingsTabState extends State<SettingsTab> {
               hasNew ? 'New Update Available: v$_latestVersion' : 'Updated (v${AppConfig.appVersion})',
               style: TextStyle(fontWeight: FontWeight.bold, color: hasNew ? AppColors.royalGold : Colors.white),
             ),
-            subtitle: Text(_checkingUpdate ? 'Checking GitHub releases...' : 'Tap to check or install update'),
+            subtitle: Text(_checkingUpdate ? 'Checking latest release...' : 'Tap to check or install update'),
             onTap: _checkingUpdate ? null : _openUpdateCenter,
           ),
         ),
