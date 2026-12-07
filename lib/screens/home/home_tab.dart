@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
@@ -30,11 +31,13 @@ class _HomeTabState extends State<HomeTab> {
   List<Map<String, dynamic>> _withdrawals = [];
   double _liveProfit = 0.0;
   Timer? _ticker;
+  StreamSubscription<AuthState>? _authSub;
 
   @override
   void initState() {
     super.initState();
     _loadAll();
+    _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) => _loadAll());
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _liveProfit = _calcLiveProfit());
     });
@@ -43,6 +46,7 @@ class _HomeTabState extends State<HomeTab> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _authSub?.cancel();
     super.dispose();
   }
 
@@ -63,18 +67,47 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadAll() async {
-    if (!AuthService.isLoggedIn) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      if (mounted) {
+        setState(() {
+          _profile = null;
+          _activePlans = [];
+          _deposits = [];
+          _withdrawals = [];
+          _liveProfit = 0.0;
+        });
+      }
+      return;
+    }
     try {
       final prof = await ApiService.fetchUserProfile();
-      final plans = await ApiService.fetchTable('user_plans', status: 'active');
-      final deps = await ApiService.fetchTable('deposits');
-      final wds = await ApiService.fetchTable('withdrawals');
+      final uid = '${prof?['id'] ?? user.id}';
+      final plansRes = await Supabase.instance.client
+          .from('user_plans')
+          .select()
+          .or('user_id.eq.${user.id},user_id.eq.$uid')
+          .eq('status', 'active')
+          .order('created_at', ascending: false);
+      final depsRes = await Supabase.instance.client
+          .from('deposits')
+          .select()
+          .or('user_id.eq.${user.id},user_id.eq.$uid')
+          .order('created_at', ascending: false)
+          .limit(50);
+      final wdsRes = await Supabase.instance.client
+          .from('withdrawals')
+          .select()
+          .or('user_id.eq.${user.id},user_id.eq.$uid')
+          .order('created_at', ascending: false)
+          .limit(50);
+
       if (mounted) {
         setState(() {
           _profile = prof;
-          _activePlans = plans;
-          _deposits = deps;
-          _withdrawals = wds;
+          _activePlans = List<Map<String, dynamic>>.from(plansRes);
+          _deposits = List<Map<String, dynamic>>.from(depsRes);
+          _withdrawals = List<Map<String, dynamic>>.from(wdsRes);
           _liveProfit = _calcLiveProfit();
         });
       }
@@ -84,7 +117,7 @@ class _HomeTabState extends State<HomeTab> {
   Future<bool> _ensureAuth() async {
     if (AuthService.isLoggedIn) return true;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const AuthScreen()));
-    _loadAll();
+    await _loadAll();
     return AuthService.isLoggedIn;
   }
 
@@ -137,23 +170,32 @@ class _HomeTabState extends State<HomeTab> {
             },
           ),
           const SizedBox(height: 12),
-          HomeCapitalCard(
-            capital: cap,
-            count: _activePlans.length,
-            onCancel: () async {
-              if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-              HomePlanDialogs.showCancelDialog(context, plan: _activePlans.first, onDone: _loadAll);
-            },
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: HomeCapitalCard(
+                  capital: cap,
+                  count: _activePlans.length,
+                  onCancel: () async {
+                    if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
+                    HomePlanDialogs.showCancelDialog(context, plan: _activePlans.first, onDone: _loadAll);
+                  },
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: HomeProfitCard(
+                  profit: _liveProfit,
+                  onWithdrawProfit: () async {
+                    if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
+                    HomePlanDialogs.showTransferProfitDialog(context, plan: _activePlans.first, profit: _liveProfit, onDone: _loadAll);
+                  },
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          HomeProfitCard(
-            profit: _liveProfit,
-            onWithdrawProfit: () async {
-              if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-              HomePlanDialogs.showTransferProfitDialog(context, plan: _activePlans.first, profit: _liveProfit, onDone: _loadAll);
-            },
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
           const LivePayoutTickerCard(),
         ],
       ),
