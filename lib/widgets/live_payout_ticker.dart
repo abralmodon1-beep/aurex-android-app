@@ -72,18 +72,30 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     } catch (_) {}
   }
 
-  String _flagFor(String country) {
-    final lower = country.toLowerCase();
+  String _extractEmojiFlag(String raw) {
+    final l = raw.toLowerCase();
+    if (l.contains('pakistan')) return '🇵🇰';
+    if (l.contains('uae') || l.contains('emirates')) return '🇦🇪';
+    if (l.contains('saudi')) return '🇸🇦';
+    if (l.contains('uk') || l.contains('kingdom')) return '🇬🇧';
+    if (l.contains('malaysia')) return '🇲🇾';
+    if (l.contains('qatar')) return '🇶🇦';
+    if (l.contains('kuwait')) return '🇰🇼';
+    if (l.contains('oman')) return '🇴🇲';
+    if (l.contains('turkey') || l.contains('türkiye')) return '🇹🇷';
+    if (l.contains('usa') || l.contains('united states')) return '🇺🇸';
+    if (l.contains('canada')) return '🇨🇦';
+    if (l.contains('germany')) return '🇩🇪';
+    if (l.contains('india')) return '🇮🇳';
+    if (l.contains('bangladesh')) return '🇧🇩';
+    final flagMatch = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
+    if (flagMatch != null) return flagMatch.group(0)!;
     for (final entry in CountriesList.all) {
-      if (entry.toLowerCase().contains(lower)) {
-        final parts = entry.split(' ');
-        if (parts.isNotEmpty && parts.first.runes.length >= 2) return parts.first;
+      if (entry.toLowerCase().contains(l)) {
+        final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(entry);
+        if (m != null) return m.group(0)!;
       }
     }
-    if (lower.contains('pakistan')) return '🇵🇰';
-    if (lower.contains('uae') || lower.contains('emirates')) return '🇦🇪';
-    if (lower.contains('saudi')) return '🇸🇦';
-    if (lower.contains('uk') || lower.contains('kingdom')) return '🇬🇧';
     return '🌍';
   }
 
@@ -100,13 +112,12 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
   }
 
   Map<String, String> _makeEntry() {
-    // 68% local KYC country priority, 32% random country from CountriesList
     final useLocal = _rng.nextInt(100) < 68;
     String chosen = _kycCountry;
     if (!useLocal && CountriesList.all.isNotEmpty) {
       chosen = CountriesList.all[_rng.nextInt(CountriesList.all.length)];
     }
-    final flag = _flagFor(chosen);
+    final flag = _extractEmojiFlag(chosen);
     final name = _nameForCountry(chosen);
     final idNum = 1000 + _rng.nextInt(8999);
     final tierRow = _amounts[_rng.nextInt(_amounts.length)];
@@ -165,10 +176,16 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
           ),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('${item['flag']} ${item['name']}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-              Text('\$$amount USDT', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: accent)),
+              Expanded(
+                child: Text(
+                  '${item['flag']} ${item['name']}',
+                  style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('\$$amount USDT', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: accent)),
             ],
           ),
           const SizedBox(height: 8),
@@ -209,4 +226,3 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     );
   }
 }
-
