@@ -1,108 +1,106 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
-import '../../services/api_service.dart';
-import '../../services/biometric_service.dart';
+import '../../services/auth_service.dart';
 import '../../services/currency_rate_service.dart';
 import 'banks_data.dart';
 
 class BanksWalletsScreen extends StatefulWidget {
   final String country;
   final Map<String, dynamic>? profile;
-  const BanksWalletsScreen({super.key, required this.country, this.profile});
+  const BanksWalletsScreen({super.key, required this.country, required this.profile});
 
   @override
   State<BanksWalletsScreen> createState() => _BanksWalletsScreenState();
 }
 
 class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
-  bool _showBanks = false;
-  String _search = '';
-  Map<String, dynamic> _saved = {};
-  double _availBal = 0.0;
+  Map<String, dynamic> _savedAccounts = {};
+  List<Map<String, dynamic>> _payoutHistory = [];
+  double _usdtRate = 278.5;
+  String _currencyCode = 'PKR';
 
   @override
   void initState() {
     super.initState();
-    _availBal = double.tryParse('${widget.profile?['deposit_balance'] ?? 0}') ?? 0.0;
-    final raw = widget.profile?['saved_bank_accounts'];
-    if (raw is Map) {
-      _saved = Map<String, dynamic>.from(raw);
-    } else if (raw is String && raw.isNotEmpty) {
-      try { _saved = Map<String, dynamic>.from(jsonDecode(raw)); } catch (_) {}
-    }
-    _refreshBalance();
+    _initData();
   }
 
-  Future<void> _refreshBalance() async {
-    final p = await ApiService.fetchUserProfile();
-    if (mounted && p != null) {
-      setState(() => _availBal = double.tryParse('${p['deposit_balance'] ?? 0}') ?? 0.0);
-    }
+  Future<void> _initData() async {
+    final raw = widget.profile?['saved_payout_accounts'];
+    if (raw is Map) _savedAccounts = Map<String, dynamic>.from(raw);
+    try {
+      final info = await CurrencyRateService.getRateForCountry(widget.country);
+      if (mounted) {
+        setState(() {
+          _usdtRate = double.tryParse('${info['rate'] ?? 278.5}') ?? 278.5;
+          _currencyCode = '${info['code'] ?? 'PKR'}';
+        });
+      }
+    } catch (_) {}
+    await _loadHistory();
   }
 
-  void _openConnectDialog(String method) {
-    final ex = _saved[method] is Map ? Map<String, dynamic>.from(_saved[method]) : {};
-    final titleCtrl = TextEditingController(text: '${ex['title'] ?? ''}');
-    final accCtrl = TextEditingController(text: '${ex['account'] ?? ''}');
-    final ibanCtrl = TextEditingController(text: '${ex['iban'] ?? ''}');
+  Future<void> _loadHistory() async {
+    final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
+    if (user == null) return;
+    try {
+      final uid = '${widget.profile?['id'] ?? user.id}';
+      final res = await Supabase.instance.client
+          .from('withdrawals')
+          .select()
+          .or('user_id.eq.${user.id},user_id.eq.$uid')
+          .order('created_at', ascending: false)
+          .limit(40);
+      if (mounted) setState(() => _payoutHistory = List<Map<String, dynamic>>.from(res));
+    } catch (_) {}
+  }
 
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardDark,
-        title: Text('Connect $method'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Account Title (Full Name)')),
-            const SizedBox(height: 10),
-            TextField(controller: accCtrl, decoration: const InputDecoration(labelText: 'Account / Mobile Number')),
-            const SizedBox(height: 10),
-            TextField(controller: ibanCtrl, decoration: const InputDecoration(labelText: 'IBAN (Optional)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-            onPressed: () async {
-              final uid = Supabase.instance.client.auth.currentUser?.id;
-              if (uid == null || titleCtrl.text.trim().isEmpty || accCtrl.text.trim().isEmpty) return;
-              Navigator.pop(ctx);
-              final updated = Map<String, dynamic>.from(_saved);
-              updated[method] = {'title': titleCtrl.text.trim(), 'account': accCtrl.text.trim(), 'iban': ibanCtrl.text.trim()};
-              await Supabase.instance.client.from('users').update({
-                'local_bank_name': method,
-                'local_account_title': titleCtrl.text.trim(),
-                'local_account_number': accCtrl.text.trim(),
-                'saved_bank_accounts': updated,
-              }).eq('id', uid);
-              if (mounted) {
-                setState(() => _saved = updated);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$method Connected!'), backgroundColor: AppColors.emeraldMint));
-              }
-            },
-            child: const Text('Save Account'),
-          ),
-        ],
+  Color _brandColor(String name) {
+    final l = name.toLowerCase();
+    if (l.contains('jazz')) return const Color(0xFFE53935);
+    if (l.contains('easy')) return const Color(0xFF00C853);
+    if (l.contains('sada')) return const Color(0xFF26A69A);
+    if (l.contains('naya')) return const Color(0xFFFF7043);
+    if (l.contains('meezan')) return const Color(0xFF7E57C2);
+    if (l.contains('hbl')) return const Color(0xFF00897B);
+    if (l.contains('ubl')) return const Color(0xFF1E88E5);
+    if (l.contains('alfalah')) return const Color(0xFFD32F2F);
+    return AppColors.royalGold;
+  }
+
+  Widget _brandLogo(String name) {
+    final col = _brandColor(name);
+    final initials = name.trim().split(' ').map((w) => w.isNotEmpty ? w[0] : '').take(2).join().toUpperCase();
+    return Container(
+      width: 44,
+      height: 44,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: col.withValues(alpha: 0.18),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: col.withValues(alpha: 0.55)),
       ),
+      child: Text(initials, style: TextStyle(fontWeight: FontWeight.w900, color: col, fontSize: 15)),
     );
   }
 
-  Future<void> _openWithdrawSheet(String method, Map<String, dynamic> details) async {
-    final freeze = BiometricService.checkFreezeError(widget.profile);
-    if (freeze != null) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(freeze), backgroundColor: AppColors.coralRed));
-      return;
-    }
-    final rateInfo = await CurrencyRateService.getLiveRate(widget.country);
-    if (!mounted) return;
+  Future<void> _persistAccounts() async {
+    final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
+    if (user == null) return;
+    final uid = '${widget.profile?['id'] ?? user.id}';
+    await Supabase.instance.client.from('users').update({'saved_payout_accounts': _savedAccounts}).eq('id', uid);
+  }
+  void _openAccountSheet(String provider) {
+    final existing = _savedAccounts[provider] is Map ? Map<String, dynamic>.from(_savedAccounts[provider]) : null;
+    final nameCtrl = TextEditingController(text: '${existing?['title'] ?? ''}');
+    final accCtrl = TextEditingController(text: '${existing?['account'] ?? ''}');
+    final ibanCtrl = TextEditingController(text: '${existing?['iban'] ?? ''}');
     final amtCtrl = TextEditingController();
-    final curr = rateInfo['currency'] as String;
-    final rate = (rateInfo['rate'] as num).toDouble();
-    bool sending = false;
+    String? bannerMsg;
+    bool bannerError = false;
+    bool busy = false;
 
     showModalBottomSheet(
       context: context,
@@ -110,213 +108,215 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
       backgroundColor: AppColors.cardDark,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheet) {
-          final usdt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
-          final localAmt = usdt * rate;
-          return Padding(
-            padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Withdraw to $method', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                Text('Available Balance: \$${_availBal.toStringAsFixed(2)} USDT', style: const TextStyle(color: AppColors.emeraldMint, fontSize: 12, fontWeight: FontWeight.bold)),
-                Text('${details['title']} • ${details['account']}', style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                if (bannerMsg != null) ...[
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: BoxDecoration(
+                      color: (bannerError ? AppColors.coralRed : AppColors.emeraldMint).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: bannerError ? AppColors.coralRed : AppColors.emeraldMint),
+                    ),
+                    child: Text(bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
+                  ),
+                ],
+                Row(
+                  children: [
+                    _brandLogo(provider),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(provider, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+                    if (existing != null)
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline, color: AppColors.coralRed),
+                        onPressed: () async {
+                          _savedAccounts.remove(provider);
+                          await _persistAccounts();
+                          if (mounted) setState(() {});
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 14),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Account Holder Full Name', border: OutlineInputBorder(), isDense: true)),
+                const SizedBox(height: 10),
+                TextField(controller: accCtrl, decoration: const InputDecoration(labelText: 'Account / Mobile Number', border: OutlineInputBorder(), isDense: true)),
+                const SizedBox(height: 10),
+                TextField(controller: ibanCtrl, decoration: const InputDecoration(labelText: 'IBAN Number (Optional)', border: OutlineInputBorder(), isDense: true)),
+                const SizedBox(height: 12),
                 TextField(
                   controller: amtCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Enter Amount (USDT)', border: OutlineInputBorder()),
-                  onChanged: (_) => setSheet(() {}),
-                ),
-                const SizedBox(height: 10),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(12)),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Rate: 1 USDT = $rate $curr', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                      Text('${localAmt.toStringAsFixed(2)} $curr', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.royalGold)),
-                    ],
+                  decoration: InputDecoration(
+                    labelText: 'Withdraw Amount in USDT (1 USDT ≈ ${_usdtRate.toStringAsFixed(2)} $_currencyCode)',
+                    border: const OutlineInputBorder(),
+                    isDense: true,
                   ),
                 ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 48,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-                    onPressed: sending ? null : () async {
-                      if (usdt <= 0 || usdt > _availBal) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid amount within balance.'), backgroundColor: AppColors.coralRed));
-                        return;
-                      }
-                      final okBio = await BiometricService.authenticate();
-                      if (!okBio) return;
-                      setSheet(() => sending = true);
-                      try {
-                        await ApiService.postSigned('/withdrawal/request', {
-                          'network': 'LOCAL_${curr.toUpperCase()}',
-                          'wallet_address': '$method | ${details['title']} | ${details['account']} (${localAmt.toStringAsFixed(2)} $curr)',
-                          'gross_amount': usdt,
-                          'source': 'deposit',
-                        });
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        await _refreshBalance();
-                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Payout of ${localAmt.toStringAsFixed(2)} $curr Submitted!'), backgroundColor: AppColors.emeraldMint));
-                      } catch (e) {
-                        if (ctx.mounted) setSheet(() => sending = false);
-                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppColors.coralRed));
-                      }
-                    },
-                    child: Text(sending ? 'Processing Payout...' : 'Confirm Bank Withdrawal', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel'))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: AppColors.bgNavy),
+                        onPressed: busy ? null : () async {
+                          if (nameCtrl.text.trim().isEmpty || accCtrl.text.trim().isEmpty) {
+                            setSheet(() { bannerError = true; bannerMsg = 'Please enter Full Name and Account Number.'; });
+                            return;
+                          }
+                          setSheet(() => busy = true);
+                          _savedAccounts[provider] = {'title': nameCtrl.text.trim(), 'account': accCtrl.text.trim(), 'iban': ibanCtrl.text.trim()};
+                          await _persistAccounts();
+                          if (mounted) setState(() {});
+                          setSheet(() { busy = false; bannerError = false; bannerMsg = '$provider account saved successfully!'; });
+                        },
+                        child: const Text('Save Account', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
+                        onPressed: busy ? null : () async {
+                          final amt = double.tryParse(amtCtrl.text.trim()) ?? 0.0;
+                          if (nameCtrl.text.trim().isEmpty || accCtrl.text.trim().isEmpty) {
+                            setSheet(() { bannerError = true; bannerMsg = 'Enter Name & Account Number first.'; });
+                            return;
+                          }
+                          if (amt < 20) {
+                            setSheet(() { bannerError = true; bannerMsg = 'Minimum withdrawal is \$20 USDT.'; });
+                            return;
+                          }
+                          final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
+                          if (user == null) return;
+                          setSheet(() { busy = true; bannerMsg = null; });
+                          try {
+                            final uid = '${widget.profile?['id'] ?? user.id}';
+                            final row = await Supabase.instance.client.from('users').select('deposit_balance').eq('id', uid).single();
+                            final bal = double.tryParse('${row['deposit_balance'] ?? 0}') ?? 0.0;
+                            if (bal < amt) {
+                              setSheet(() { busy = false; bannerError = true; bannerMsg = 'Insufficient balance (\$${bal.toStringAsFixed(2)}).'; });
+                              return;
+                            }
+                            _savedAccounts[provider] = {'title': nameCtrl.text.trim(), 'account': accCtrl.text.trim(), 'iban': ibanCtrl.text.trim()};
+                            await _persistAccounts();
+                            await Supabase.instance.client.from('users').update({'deposit_balance': bal - amt}).eq('id', uid);
+                            await Supabase.instance.client.from('withdrawals').insert({
+                              'user_id': uid,
+                              'network': '$provider ($_currencyCode)',
+                              'gross_amount': amt,
+                              'wallet_address': '${nameCtrl.text.trim()} • ${accCtrl.text.trim()}',
+                              'status': 'pending',
+                              'created_at': DateTime.now().toUtc().toIso8601String(),
+                            });
+                            await _loadHistory();
+                            setSheet(() { busy = false; bannerError = false; bannerMsg = 'Withdraw of \$${amt.toStringAsFixed(2)} (${(amt * _usdtRate).toStringAsFixed(0)} $_currencyCode) submitted!'; });
+                          } catch (e) {
+                            setSheet(() { busy = false; bannerError = true; bannerMsg = 'Withdraw error: $e'; });
+                          }
+                        },
+                        child: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          );
-        },
+          ),
+        ),
+      ),
+    );
+  }
+  void _openHistoryModal() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.cardDark,
+      builder: (_) => ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('Banks & Wallets Payout History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          if (_payoutHistory.isEmpty)
+            const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('No payout records found yet.')))
+          else
+            ..._payoutHistory.map((w) {
+              final dt = DateTime.tryParse('${w['created_at'] ?? ''}')?.toLocal();
+              final dateStr = dt == null ? '' : DateFormat('dd MMM yyyy • hh:mm a').format(dt);
+              return Card(
+                color: AppColors.bgNavy,
+                child: ListTile(
+                  title: Text('\$${w['gross_amount']} USDT • ${w['network'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text('$dateStr\n${w['wallet_address'] ?? ''}', style: const TextStyle(fontSize: 11)),
+                  isThreeLine: true,
+                  trailing: Text('${w['status'] ?? 'pending'}'.toUpperCase(), style: const TextStyle(color: AppColors.royalGold, fontWeight: FontWeight.bold, fontSize: 11)),
+                ),
+              );
+            }),
+        ],
       ),
     );
   }
 
-  Future<void> _openBankHistoryDialog() async {
-    final all = await ApiService.fetchTable('withdrawals');
-    final bankRows = all.where((w) => '${w['network']}'.toUpperCase().startsWith('LOCAL_')).toList();
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
+  @override
+  Widget build(BuildContext context) {
+    final wallets = BanksData.digitalWalletsFor(widget.country);
+    final banks = BanksData.commercialBanksFor(widget.country);
+    return Scaffold(
+      appBar: AppBar(
         backgroundColor: AppColors.cardDark,
-        title: const Text('Banks & Wallets Payout History', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        content: SizedBox(
-          width: double.maxFinite,
-          height: 340,
-          child: bankRows.isEmpty
-              ? const Center(child: Text('No bank or wallet withdrawals yet.', style: TextStyle(color: AppColors.textSecondary)))
-              : ListView.builder(
-                  itemCount: bankRows.length,
-                  itemBuilder: (_, i) {
-                    final w = bankRows[i];
-                    final st = '${w['status'] ?? 'pending'}'.toUpperCase();
-                    final col = st == 'PAID' ? AppColors.emeraldMint : (st == 'REJECTED' ? AppColors.coralRed : AppColors.royalGold);
-return Card(
-color: AppColors.bgNavy,
-child: ListTile(
-title: Text('\$${w['gross_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-subtitle: Text('${w['wallet_address']}', style: const TextStyle(fontSize: 11)),
-trailing: Text(st, style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
-),
-);
-},
-),
-),
-actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
-),
-);
-}
-Widget _methodTile(Map<String, String> item) {
-final name = item['name']!;
-final saved = _saved[name] is Map ? Map<String, dynamic>.from(_saved[name]) : null;
-final connected = saved != null && '${saved['account']}'.isNotEmpty;
-return Container(
-margin: const EdgeInsets.only(bottom: 12),
-padding: const EdgeInsets.all(14),
-decoration: BoxDecoration(
-gradient: const LinearGradient(colors: [Color(0xFF162136), Color(0xFF101827)]),
-borderRadius: BorderRadius.circular(16),
-border: Border.all(color: connected ? AppColors.emeraldMint.withValues(alpha: 0.55) : AppColors.cardBorder),
-),
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Row(
-children: [
-Container(
-padding: const EdgeInsets.all(10),
-decoration: BoxDecoration(color: AppColors.royalGold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
-child: const Icon(Icons.account_balance_wallet, color: AppColors.royalGold, size: 22),
-),
-const SizedBox(width: 12),
-Expanded(
-child: Column(
-crossAxisAlignment: CrossAxisAlignment.start,
-children: [
-Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-const SizedBox(height: 2),
-Text(connected ? '${saved['title']} • ${saved['account']}' : item['type']!, style: TextStyle(fontSize: 12, color: connected ? AppColors.emeraldMint : AppColors.textSecondary)),
-],
-),
-),
-OutlinedButton(
-style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.royalGold), foregroundColor: AppColors.royalGold, padding: const EdgeInsets.symmetric(horizontal: 12)),
-onPressed: () => _openConnectDialog(name),
-child: Text(connected ? 'Edit' : 'Connect', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-),
-],
-),
-if (connected) ...[
-const SizedBox(height: 12),
-SizedBox(
-width: double.infinity,
-height: 42,
-child: ElevatedButton.icon(
-style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-onPressed: () => _openWithdrawSheet(name, saved),
-icon: const Icon(Icons.send_to_mobile, size: 18),
-label: Text('Withdraw Now to $name', style: const TextStyle(fontWeight: FontWeight.bold)),
-),
-),
-],
-],
-),
-);
-}
-@override
-Widget build(BuildContext context) {
-final isPk = widget.country == 'Pakistan';
-return Scaffold(
-appBar: AppBar(
-backgroundColor: AppColors.cardDark,
-title: const Text('Banks & Digital Wallets'),
-actions: [
-TextButton.icon(
-onPressed: _openBankHistoryDialog,
-icon: const Icon(Icons.history, color: AppColors.royalGold, size: 18),
-label: const Text('History', style: TextStyle(color: AppColors.royalGold, fontWeight: FontWeight.bold)),
-),
-],
-),
-body: ListView(
-padding: const EdgeInsets.all(16),
-children: [
-if (isPk) ...[
-const Text('Digital Wallets', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.royalGold)),
-const SizedBox(height: 10),
-...BanksData.digitalWallets.map(_methodTile),
-const SizedBox(height: 8),
-OutlinedButton.icon(
-style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14), side: const BorderSide(color: AppColors.royalGold)),
-onPressed: () => setState(() => _showBanks = !_showBanks),
-icon: Icon(_showBanks ? Icons.keyboard_arrow_up : Icons.account_balance, color: AppColors.royalGold),
-label: Text(_showBanks ? 'Hide Commercial Banks' : 'Select Commercial Banks', style: const TextStyle(color: AppColors.royalGold, fontWeight: FontWeight.bold)),
-),
-if (_showBanks) ...[
-const SizedBox(height: 12),
-TextField(
-decoration: const InputDecoration(hintText: 'Search bank (Meezan, HBL, UBL...)', prefixIcon: Icon(Icons.search, color: AppColors.emeraldMint), isDense: true, border: OutlineInputBorder()),
-onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
-),
-const SizedBox(height: 12),
-...BanksData.commercialBanks.where((b) => b['name']!.toLowerCase().contains(_search)).map(_methodTile),
-],
-] else ...[
-_methodTile({'name': '${widget.country} Local Bank Account', 'type': 'Local IBAN / Wire Transfer'}),
-_methodTile({'name': 'Binance Pay / Global UID', 'type': 'Instant USDT Rail'}),
-],
-],
-),
-);
-}
+        title: const Text('Banks & Digital Wallets'),
+        actions: [
+          TextButton.icon(
+            onPressed: _openHistoryModal,
+            icon: const Icon(Icons.history, color: AppColors.emeraldMint, size: 18),
+            label: const Text('History', style: TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('Digital Wallets', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.emeraldMint)),
+          const SizedBox(height: 8),
+          ...wallets.map((w) {
+            final saved = _savedAccounts[w] != null;
+            return Card(
+              child: ListTile(
+                leading: _brandLogo(w),
+                title: Text(w, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(saved ? '${_savedAccounts[w]['title']} • ${_savedAccounts[w]['account']}' : 'Tap to add details or withdraw', style: const TextStyle(fontSize: 11.5)),
+                trailing: Icon(saved ? Icons.edit_outlined : Icons.chevron_right, color: saved ? AppColors.emeraldMint : Colors.white54),
+                onTap: () => _openAccountSheet(w),
+              ),
+            );
+          }),
+          const SizedBox(height: 16),
+          const Text('Commercial Banks', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.royalGold)),
+          const SizedBox(height: 8),
+          ...banks.map((b) {
+            final saved = _savedAccounts[b] != null;
+            return Card(
+              child: ListTile(
+                leading: _brandLogo(b),
+                title: Text(b, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(saved ? '${_savedAccounts[b]['title']} • ${_savedAccounts[b]['account']}' : 'Tap to add bank account or withdraw', style: const TextStyle(fontSize: 11.5)),
+                trailing: Icon(saved ? Icons.edit_outlined : Icons.chevron_right, color: saved ? AppColors.royalGold : Colors.white54),
+                onTap: () => _openAccountSheet(b),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
 }
