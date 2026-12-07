@@ -5,6 +5,7 @@ class AppConfig {
   static const String appName = 'Aurex Institutional';
   static const String shortName = 'Aurex';
   static const String appVersion = '1.0.0';
+  static const String githubRepo = 'abralmodon1/aurex-android-app';
 
   static const String supabaseUrl = 'https://dgbkzjrkjqbqilhnjwuu.supabase.co';
   static const String supabaseAnonKey = 'sb_publishable_ly55MDkEADXrbKWDWwrj5g_VM86vBVq';
