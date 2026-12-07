@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import '../../core/app_colors.dart';
 
 class HomeHistorySheet extends StatelessWidget {
@@ -13,84 +14,105 @@ class HomeHistorySheet extends StatelessWidget {
     required this.withdrawals,
   });
 
-  String _fmt(dynamic raw) {
+  String _fmtDateTime(dynamic raw) {
     final dt = DateTime.tryParse('${raw ?? ''}')?.toLocal();
-    if (dt == null) return 'Recent';
-    return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} • ${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    if (dt == null) return 'Date & Time Recorded';
+    return DateFormat('dd MMM yyyy • hh:mm a').format(dt);
   }
+
+  Widget _empty(String msg) => Center(child: Text(msg, style: const TextStyle(color: AppColors.textSecondary)));
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
       child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.78,
+        height: MediaQuery.of(context).size.height * 0.72,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Complete Account History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
-                ],
-              ),
-            ),
+            const SizedBox(height: 12),
+            const Text('Complete Account Ledger', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const TabBar(
               indicatorColor: AppColors.emeraldMint,
               labelColor: AppColors.emeraldMint,
-              unselectedLabelColor: AppColors.textSecondary,
               tabs: [Tab(text: 'Deposits'), Tab(text: 'Plans'), Tab(text: 'Withdrawals')],
             ),
             Expanded(
               child: TabBarView(
                 children: [
-                  _buildList(deposits, (d) {
-                    final st = '${d['status'] ?? 'processing'}';
-                    final col = st == 'confirmed' ? AppColors.emeraldMint : (st == 'rejected' ? AppColors.coralRed : AppColors.royalGold);
-                    return ListTile(
-                      leading: Icon(st == 'confirmed' ? Icons.check_circle : Icons.schedule, color: col),
-                      title: Text('${d['network']} • \$${d['credited_amount'] ?? d['expected_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      subtitle: Text(_fmt(d['created_at']), style: const TextStyle(fontSize: 11)),
-                      trailing: Text(st.toUpperCase(), style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
-                    );
-                  }, 'No deposits found'),
-                  _buildList(plans, (p) {
-                    final active = '${p['status']}' == 'active';
-                    final col = active ? AppColors.emeraldMint : AppColors.coralRed;
-                    return ListTile(
-                      leading: Icon(active ? Icons.layers : Icons.cancel_outlined, color: col),
-                      title: Text('${p['plan_tier'] ?? p['tier'] ?? 'Vault'} • \$${p['principal'] ?? p['amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      subtitle: Text(_fmt(p['created_at']), style: const TextStyle(fontSize: 11)),
-                      trailing: Text('${p['status']}'.toUpperCase(), style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
-                    );
-                  }, 'No plan history found'),
-                  _buildList(withdrawals, (w) {
-                    final st = '${w['status'] ?? 'pending'}';
-                    final col = st == 'paid' ? AppColors.emeraldMint : (st == 'rejected' ? AppColors.coralRed : AppColors.royalGold);
-                    return ListTile(
-                      leading: Icon(st == 'paid' ? Icons.check_circle : Icons.hourglass_bottom, color: col),
-                      title: Text('${w['network']} • \$${w['net_amount'] ?? w['gross_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      subtitle: Text(_fmt(w['created_at']), style: const TextStyle(fontSize: 11)),
-                      trailing: Text(st.toUpperCase(), style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
-                    );
-                  }, 'No withdrawals found'),
+                  deposits.isEmpty
+                      ? _empty('No deposit records yet.')
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: deposits.length,
+                          itemBuilder: (_, i) {
+                            final d = deposits[i];
+                            final st = '${d['status'] ?? 'pending'}'.toUpperCase();
+                            final col = st == 'CREDITED' || st == 'APPROVED'
+                                ? AppColors.emeraldMint
+                                : (st == 'REJECTED' ? AppColors.coralRed : AppColors.royalGold);
+                            return Card(
+                              color: AppColors.bgNavy,
+                              child: ListTile(
+                                title: Text('\$${d['amount']} USDT (${d['network'] ?? 'TRC20'})',
+                                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text('${_fmtDateTime(d['created_at'])}\nTX: ${d['txid'] ?? '-'}',
+                                    style: const TextStyle(fontSize: 11)),
+                                isThreeLine: true,
+                                trailing: Text(st, style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
+                              ),
+                            );
+                          },
+                        ),
+                  plans.isEmpty
+                      ? _empty('No plan records yet.')
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: plans.length,
+                          itemBuilder: (_, i) {
+                            final p = plans[i];
+                            return Card(
+                              color: AppColors.bgNavy,
+                              child: ListTile(
+                                title: Text('${p['plan_tier'] ?? p['tier'] ?? 'Vault'} • \$${p['amount'] ?? p['principal']}',
+                                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text(_fmtDateTime(p['created_at']), style: const TextStyle(fontSize: 11)),
+                                trailing: Text('${p['status'] ?? 'active'}'.toUpperCase(),
+                                    style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold, fontSize: 11)),
+                              ),
+                            );
+                          },
+                        ),
+                  withdrawals.isEmpty
+                      ? _empty('No withdrawal records yet.')
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(12),
+                          itemCount: withdrawals.length,
+                          itemBuilder: (_, i) {
+                            final w = withdrawals[i];
+                            final st = '${w['status'] ?? 'pending'}'.toUpperCase();
+                            final col = st == 'PAID'
+                                ? AppColors.emeraldMint
+                                : (st == 'REJECTED' ? AppColors.coralRed : AppColors.royalGold);
+                            return Card(
+                              color: AppColors.bgNavy,
+                              child: ListTile(
+                                title: Text('\$${w['gross_amount']} USDT (${w['network'] ?? ''})',
+                                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text('${_fmtDateTime(w['created_at'])}\n${w['wallet_address'] ?? ''}',
+                                    style: const TextStyle(fontSize: 11)),
+                                isThreeLine: true,
+                                trailing: Text(st, style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
+                              ),
+                            );
+                          },
+                        ),
                 ],
               ),
             ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildList(List<Map<String, dynamic>> items, Widget Function(Map<String, dynamic>) builder, String emptyMsg) {
-    if (items.isEmpty) return Center(child: Text(emptyMsg, style: const TextStyle(color: AppColors.textSecondary)));
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: items.length,
-      itemBuilder: (_, i) => Card(color: AppColors.bgNavy, child: builder(items[i])),
     );
   }
 }
