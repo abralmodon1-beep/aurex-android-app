@@ -204,7 +204,7 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
 return Card(
 color: AppColors.bgNavy,
 child: ListTile(
-title: Text('$${w['gross_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+title: Text('\$${w['gross_amount']} USDT', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
 subtitle: Text('${w['wallet_address']}', style: const TextStyle(fontSize: 11)),
 trailing: Text(st, style: TextStyle(color: col, fontWeight: FontWeight.bold, fontSize: 11)),
 ),
