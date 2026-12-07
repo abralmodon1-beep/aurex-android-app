@@ -1,10 +1,10 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../services/auth_service.dart';
-import '../../services/currency_rate_service.dart';
-import 'banks_data.dart';
 
 class BanksWalletsScreen extends StatefulWidget {
   final String country;
@@ -27,18 +27,48 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
     _initData();
   }
 
+  String _codeForCountry(String c) {
+    final l = c.toLowerCase();
+    if (l.contains('uae') || l.contains('emirates')) return 'AED';
+    if (l.contains('saudi')) return 'SAR';
+    if (l.contains('uk') || l.contains('kingdom')) return 'GBP';
+    if (l.contains('qatar')) return 'QAR';
+    if (l.contains('turkey')) return 'TRY';
+    if (l.contains('india')) return 'INR';
+    if (l.contains('bangladesh')) return 'BDT';
+    return 'PKR';
+  }
+
+  List<String> _walletsFor(String c) {
+    final l = c.toLowerCase();
+    if (l.contains('pakistan')) return ['JazzCash', 'EasyPaisa', 'SadaPay', 'NayaPay'];
+    if (l.contains('uae') || l.contains('emirates')) return ['PayBy', 'e& money', 'Apple Pay UAE'];
+    if (l.contains('saudi')) return ['STC Pay', 'UrPay', 'AlinmaPay'];
+    return ['Wise Wallet', 'Revolut', 'PayPal Payout'];
+  }
+
+  List<String> _banksFor(String c) {
+    final l = c.toLowerCase();
+    if (l.contains('pakistan')) return ['Meezan Bank', 'HBL (Habib Bank)', 'UBL', 'Bank Alfalah', 'MCB Bank', 'Allied Bank', 'Faysal Bank'];
+    if (l.contains('uae') || l.contains('emirates')) return ['Emirates NBD', 'First Abu Dhabi Bank', 'Mashreq Bank', 'ADCB'];
+    if (l.contains('saudi')) return ['Al Rajhi Bank', 'SNB (Saudi National)', 'Riyad Bank', 'Alinma Bank'];
+    return ['HSBC International', 'Barclays Bank', 'Standard Chartered', 'Citibank'];
+  }
+
   Future<void> _initData() async {
     final raw = widget.profile?['saved_payout_accounts'];
     if (raw is Map) _savedAccounts = Map<String, dynamic>.from(raw);
+    final code = _codeForCountry(widget.country);
+    double rate = code == 'PKR' ? 278.5 : (code == 'AED' ? 3.67 : (code == 'SAR' ? 3.75 : (code == 'GBP' ? 0.79 : 1.0)));
     try {
-      final info = await CurrencyRateService.getRateForCountry(widget.country);
-      if (mounted) {
-        setState(() {
-          _usdtRate = double.tryParse('${info['rate'] ?? 278.5}') ?? 278.5;
-          _currencyCode = '${info['code'] ?? 'PKR'}';
-        });
+      final res = await http.get(Uri.parse('https://coingecko.com{code.toLowerCase()}')).timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        final fetched = double.tryParse('${data['tether']?[code.toLowerCase()] ?? 0}') ?? 0.0;
+        if (fetched > 0) rate = fetched;
       }
     } catch (_) {}
+    if (mounted) setState(() { _currencyCode = code; _usdtRate = rate; });
     await _loadHistory();
   }
 
@@ -47,12 +77,7 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
     if (user == null) return;
     try {
       final uid = '${widget.profile?['id'] ?? user.id}';
-      final res = await Supabase.instance.client
-          .from('withdrawals')
-          .select()
-          .or('user_id.eq.${user.id},user_id.eq.$uid')
-          .order('created_at', ascending: false)
-          .limit(40);
+      final res = await Supabase.instance.client.from('withdrawals').select().or('user_id.eq.${user.id},user_id.eq.$uid').order('created_at', ascending: false).limit(40);
       if (mounted) setState(() => _payoutHistory = List<Map<String, dynamic>>.from(res));
     } catch (_) {}
   }
@@ -66,7 +91,6 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
     if (l.contains('meezan')) return const Color(0xFF7E57C2);
     if (l.contains('hbl')) return const Color(0xFF00897B);
     if (l.contains('ubl')) return const Color(0xFF1E88E5);
-    if (l.contains('alfalah')) return const Color(0xFFD32F2F);
     return AppColors.royalGold;
   }
 
@@ -77,11 +101,7 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
       width: 44,
       height: 44,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: col.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: col.withValues(alpha: 0.55)),
-      ),
+      decoration: BoxDecoration(color: col.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(12), border: Border.all(color: col.withValues(alpha: 0.55))),
       child: Text(initials, style: TextStyle(fontWeight: FontWeight.w900, color: col, fontSize: 15)),
     );
   }
@@ -115,7 +135,7 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (bannerMsg != null) ...[
+                if (bannerMsg != null)
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
@@ -127,7 +147,6 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
                     ),
                     child: Text(bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
                   ),
-                ],
                 Row(
                   children: [
                     _brandLogo(provider),
@@ -155,11 +174,7 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
                 TextField(
                   controller: amtCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: 'Withdraw Amount in USDT (1 USDT ≈ ${_usdtRate.toStringAsFixed(2)} $_currencyCode)',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                  decoration: InputDecoration(labelText: 'Withdraw USDT (1 USDT = ${_usdtRate.toStringAsFixed(2)} $_currencyCode)', border: const OutlineInputBorder(), isDense: true),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -269,8 +284,8 @@ class _BanksWalletsScreenState extends State<BanksWalletsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wallets = BanksData.digitalWalletsFor(widget.country);
-    final banks = BanksData.commercialBanksFor(widget.country);
+    final wallets = _walletsFor(widget.country);
+    final banks = _banksFor(widget.country);
     return Scaffold(
       appBar: AppBar(
         backgroundColor: AppColors.cardDark,
