@@ -37,13 +37,13 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _fetchReleaseInfo() async {
     String ver = AppConfig.appVersion;
-    String url = 'https://github.com{AppConfig.githubRepo}/releases/latest/download/app-release.apk';
+    String url = ['https://github.com', AppConfig.githubRepo, 'releases/latest/download/app-release.apk'].join('/');
     String notes = 'Latest institutional vault update.';
 
     // 1. Direct GitHub Releases check (No Admin App needed)
     try {
       final ghRes = await http
-          .get(Uri.parse('https://github.com{AppConfig.githubRepo}/releases/latest'))
+          .get(Uri.parse(['https://github.com', AppConfig.githubRepo, 'releases/latest'].join('/')))
           .timeout(const Duration(seconds: 6));
       if (ghRes.statusCode == 200) {
         final data = jsonDecode(ghRes.body);
