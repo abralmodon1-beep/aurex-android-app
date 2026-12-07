@@ -81,7 +81,8 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadAll() async {
-    final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser ?? AuthService.currentUser;
     if (user == null) {
       if (mounted) {
         setState(() {
@@ -97,40 +98,74 @@ class _HomeTabState extends State<HomeTab> {
       return;
     }
 
+    Map<String, dynamic>? prof;
+    List<Map<String, dynamic>> active = [];
+    List<Map<String, dynamic>> allP = [];
+    List<Map<String, dynamic>> claims = [];
+    List<Map<String, dynamic>> deps = [];
+    List<Map<String, dynamic>> wds = [];
+
+    // 1. Primary: Cloudflare Worker Signed Endpoint
     try {
       final res = await ApiService.postSigned('/user/profile', {});
-      final prof = res['profile'] is Map ? Map<String, dynamic>.from(res['profile']) : await ApiService.fetchUserProfile();
-      final active = res['plans'] is List
-          ? List<Map<String, dynamic>>.from(res['plans'])
-          : await ApiService.fetchTable('user_plans', status: 'active');
-      final allP = await ApiService.fetchTable('user_plans');
-      final claims = await ApiService.fetchTable('plan_claims');
-      final deps = res['deposits'] is List
-          ? List<Map<String, dynamic>>.from(res['deposits'])
-          : await ApiService.fetchTable('deposits');
-      final wds = res['withdrawals'] is List
-          ? List<Map<String, dynamic>>.from(res['withdrawals'])
-          : await ApiService.fetchTable('withdrawals');
+      if (res['profile'] is Map) prof = Map<String, dynamic>.from(res['profile']);
+      if (res['plans'] is List) active = List<Map<String, dynamic>>.from(res['plans']);
+      if (res['deposits'] is List) deps = List<Map<String, dynamic>>.from(res['deposits']);
+      if (res['withdrawals'] is List) wds = List<Map<String, dynamic>>.from(res['withdrawals']);
+    } catch (_) {}
 
-      if (mounted) {
-        setState(() {
-          _profile = prof;
-          _activePlans = active;
-          _allPlans = allP.isNotEmpty ? allP : active;
-          _profitClaims = claims;
-          _deposits = deps;
-          _withdrawals = wds;
-          _liveProfit = _calcLiveProfit();
-        });
+    // 2. Fallback: Authenticated Supabase Queries (Protected by RLS auth.uid() = user_id)
+    if (prof == null) {
+      try {
+        final byId = await client.from('users').select().eq('id', user.id).maybeSingle();
+        if (byId != null) prof = Map<String, dynamic>.from(byId);
+      } catch (_) {}
+    }
+
+    final uid = '${prof?['id'] ?? user.id}';
+    try {
+      final pRows = await client.from('user_plans').select().eq('user_id', uid).order('created_at', ascending: false);
+      if (pRows.isNotEmpty) {
+        allP = List<Map<String, dynamic>>.from(pRows);
+        if (active.isEmpty) {
+          active = allP.where((p) => '${p['status']}'.toLowerCase() == 'active').toList();
+        }
+      } else {
+        allP = active;
       }
     } catch (_) {
-      final prof = await ApiService.fetchUserProfile();
-      if (prof != null && mounted) {
-        setState(() {
-          _profile = prof;
-          _liveProfit = _calcLiveProfit();
-        });
-      }
+      allP = active;
+    }
+
+    if (deps.isEmpty) {
+      try {
+        final dRows = await client.from('deposits').select().eq('user_id', uid).order('created_at', ascending: false).limit(50);
+        deps = List<Map<String, dynamic>>.from(dRows);
+      } catch (_) {}
+    }
+
+    if (wds.isEmpty) {
+      try {
+        final wRows = await client.from('withdrawals').select().eq('user_id', uid).order('created_at', ascending: false).limit(50);
+        wds = List<Map<String, dynamic>>.from(wRows);
+      } catch (_) {}
+    }
+
+    try {
+      final cRows = await client.from('plan_claims').select().eq('user_id', uid).order('created_at', ascending: false).limit(50);
+      claims = List<Map<String, dynamic>>.from(cRows);
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _profile = prof;
+        _activePlans = active;
+        _allPlans = allP;
+        _profitClaims = claims;
+        _deposits = deps;
+        _withdrawals = wds;
+        _liveProfit = _calcLiveProfit();
+      });
     }
   }
   Future<bool> _ensureAuth() async {
