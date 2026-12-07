@@ -31,6 +31,7 @@ jobs:
           channel: 'stable'
 
       - name: Generate Android Wrapper & Auto-Sync Version (1.0.x)
+        id: ver
         env:
           RUN_NUM: "${{ github.run_number }}"
         run: |
@@ -49,6 +50,8 @@ jobs:
           cfg = re.sub(r"appVersion\s*=\s*['\"][^'\"]*['\"]", f"appVersion = '{ver}'", cfg)
           with open("lib/core/app_config.dart", "w") as f:
               f.write(cfg)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"version={ver}\n")
           EOF
           grep "version:" pubspec.yaml
           grep "appVersion" lib/core/app_config.dart
@@ -100,8 +103,8 @@ jobs:
       - name: Publish Public Direct APK Link
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest
-          name: Aurex Institutional Latest Release
+          tag_name: "v${{ steps.ver.outputs.version }}"
+          name: "Aurex Institutional v${{ steps.ver.outputs.version }}"
           files: build/app/outputs/flutter-apk/app-release.apk
           make_latest: true
         env:
