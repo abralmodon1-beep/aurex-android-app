@@ -52,8 +52,6 @@ class AurexSplashScreen extends StatefulWidget {
 class _AurexSplashScreenState extends State<AurexSplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
-  late final Animation<double> _scaleAnim;
-  late final Animation<double> _fadeAnim;
   Timer? _navTimer;
 
   @override
@@ -61,26 +59,13 @@ class _AurexSplashScreenState extends State<AurexSplashScreen>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(seconds: 3),
     )..forward();
 
-    _scaleAnim = Tween<double>(begin: 0.82, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic),
-    );
-    _fadeAnim = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeIn),
-    );
-
-    // Exact 3-second splash screen duration
     _navTimer = Timer(const Duration(seconds: 3), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 450),
-          pageBuilder: (_, __, ___) => const MainShell(),
-          transitionsBuilder: (_, anim, __, child) =>
-              FadeTransition(opacity: anim, child: child),
-        ),
+        MaterialPageRoute(builder: (_) => const MainShell()),
       );
     });
   }
@@ -100,96 +85,103 @@ class _AurexSplashScreenState extends State<AurexSplashScreen>
         height: double.infinity,
         decoration: const BoxDecoration(
           gradient: RadialGradient(
-            center: Alignment(0.0, -0.15),
-            radius: 1.15,
-            colors: [
-              Color(0xFF13223D),
-              Color(0xFF0A0F1C),
-              Color(0xFF050811),
-            ],
+            center: Alignment(0.0, -0.1),
+            radius: 1.1,
+            colors: [Color(0xFF13223D), Color(0xFF0A0F1C), Color(0xFF060911)],
           ),
         ),
-        child: FadeTransition(
-          opacity: _fadeAnim,
-          child: ScaleTransition(
-            scale: _scaleAnim,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 108,
-                  height: 108,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF182A4A), Color(0xFF0B1222)],
-                    ),
-                    border: Border.all(color: AppColors.royalGold, width: 2.2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.emeraldMint.withValues(alpha: 0.28),
-                        blurRadius: 32,
-                        spreadRadius: 4,
-                      ),
-                      BoxShadow(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 240,
+              height: 240,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Container(
+                    width: 230,
+                    height: 230,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
                         color: AppColors.royalGold.withValues(alpha: 0.22),
-                        blurRadius: 20,
-                        spreadRadius: 1,
+                        width: 1.2,
                       ),
-                    ],
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.account_balance,
-                    size: 50,
-                    color: AppColors.royalGold,
+                  Container(
+                    width: 170,
+                    height: 170,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: AppColors.emeraldMint.withValues(alpha: 0.28),
+                        width: 1.2,
+                      ),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                const Text(
-                  'AUREX',
-                  style: TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 6,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'INSTITUTIONAL VAULT',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 3.5,
-                    color: AppColors.emeraldMint,
-                  ),
-                ),
-                const SizedBox(height: 36),
-                SizedBox(
-                  width: 140,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: const LinearProgressIndicator(
-                      minHeight: 3.5,
-                      backgroundColor: Color(0xFF1A253B),
+                  Container(
+                    width: 108,
+                    height: 108,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF10192C),
+                      border: Border.all(color: AppColors.royalGold, width: 2.2),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.royalGold.withValues(alpha: 0.35),
+                          blurRadius: 34,
+                          spreadRadius: 4,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.account_balance,
+                      size: 48,
                       color: AppColors.royalGold,
                     ),
                   ),
-                ),
-                const SizedBox(height: 14),
-                const Text(
-                  'Initializing Encrypted Ledger...',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                    letterSpacing: 0.5,
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text(
+              'AUREX INSTITUTIONAL',
+              style: TextStyle(
+                fontSize: 25,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 3.2,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'SOVEREIGN PRIVATE WEALTH & VAULTS',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2.4,
+                color: AppColors.royalGold,
+              ),
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: 160,
+              child: AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, __) => ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LinearProgressIndicator(
+                    value: _ctrl.value,
+                    minHeight: 4,
+                    backgroundColor: const Color(0xFF1A253B),
+                    color: AppColors.emeraldMint,
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
