@@ -50,7 +50,6 @@ class _VaultBgCanvasState extends State<VaultBgCanvas>
     );
   }
 }
-
 class _VaultWavePainter extends CustomPainter {
   final double t;
   _VaultWavePainter(this.t);
@@ -59,50 +58,58 @@ class _VaultWavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final bgPaint = Paint()
       ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFF070C18), Color(0xFF0B1324), Color(0xFF060A13)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF050A16), Color(0xFF0B172E), Color(0xFF060C1A)],
       ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
     canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height), bgPaint);
 
     final phase = t * 2 * pi;
-    final orb1 = Offset(
-      size.width * (0.25 + 0.16 * sin(phase)),
-      size.height * (0.20 + 0.08 * cos(phase)),
-    );
-    final orb2 = Offset(
-      size.width * (0.75 + 0.16 * cos(phase)),
-      size.height * (0.55 + 0.10 * sin(phase)),
-    );
 
+    // 1. Bright moving Gold & Emerald Aurora Orbs
+    final orb1 = Offset(size.width * (0.25 + 0.28 * sin(phase)), size.height * (0.18 + 0.12 * cos(phase)));
+    final orb2 = Offset(size.width * (0.75 + 0.25 * cos(phase)), size.height * (0.52 + 0.14 * sin(phase)));
     canvas.drawCircle(
       orb1,
-      150,
+      190,
       Paint()
         ..shader = RadialGradient(
-          colors: [AppColors.emeraldMint.withValues(alpha: 0.09), Colors.transparent],
-        ).createShader(Rect.fromCircle(center: orb1, radius: 150)),
+          colors: [AppColors.emeraldMint.withValues(alpha: 0.24), Colors.transparent],
+        ).createShader(Rect.fromCircle(center: orb1, radius: 190)),
     );
-
     canvas.drawCircle(
       orb2,
-      170,
+      210,
       Paint()
         ..shader = RadialGradient(
-          colors: [AppColors.royalGold.withValues(alpha: 0.08), Colors.transparent],
-        ).createShader(Rect.fromCircle(center: orb2, radius: 170)),
+          colors: [AppColors.royalGold.withValues(alpha: 0.20), Colors.transparent],
+        ).createShader(Rect.fromCircle(center: orb2, radius: 210)),
     );
 
-    final wavePaint = Paint()
-      ..color = AppColors.emeraldMint.withValues(alpha: 0.07)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
+    // 2. Moving Cyber-Institutional Grid Lines
+    final gridPaint = Paint()
+      ..color = AppColors.emeraldMint.withValues(alpha: 0.08)
+      ..strokeWidth = 0.8;
+    const step = 38.0;
+    final shiftY = (t * step) % step;
+    for (double y = shiftY; y < size.height; y += step) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+    for (double x = 0; x < size.width; x += step) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
+    }
 
-    for (int w = 0; w < 3; w++) {
+    // 3. Vibrant Flowing Gold & Emerald Waves
+    for (int w = 0; w < 4; w++) {
+      final isGold = w.isEven;
+      final wavePaint = Paint()
+        ..color = (isGold ? AppColors.royalGold : AppColors.emeraldMint).withValues(alpha: 0.22)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8;
       final path = Path();
-      final baseY = size.height * (0.25 + w * 0.25);
-      for (double x = 0; x <= size.width; x += 12) {
-        final y = baseY + sin((x / size.width * 2 * pi) + phase + w) * 18;
+      final baseY = size.height * (0.18 + w * 0.21);
+      for (double x = 0; x <= size.width; x += 10) {
+        final y = baseY + sin((x / size.width * 2.5 * pi) + phase + w * 1.2) * 26;
         if (x == 0) {
           path.moveTo(x, y);
         } else {
@@ -110,6 +117,15 @@ class _VaultWavePainter extends CustomPainter {
         }
       }
       canvas.drawPath(path, wavePaint);
+    }
+
+    // 4. Rising Floating Gold & Emerald Sparks
+    final sparkPaint = Paint()..style = PaintingStyle.fill;
+    for (int i = 0; i < 18; i++) {
+      final px = ((i * 53 + sin(phase + i) * 24) % size.width).abs();
+      final py = size.height - (((t * size.height) + i * 71) % size.height);
+      sparkPaint.color = (i % 2 == 0 ? AppColors.royalGold : AppColors.emeraldMint).withValues(alpha: 0.45);
+      canvas.drawCircle(Offset(px, py), (i % 3) + 1.5, sparkPaint);
     }
   }
 
