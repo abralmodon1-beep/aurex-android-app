@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_colors.dart';
 import '../services/api_service.dart';
 
@@ -16,7 +17,10 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
   final _amtCtrl = TextEditingController();
   final _txCtrl = TextEditingController();
   String _net = 'TRC20';
-  String _address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
+
+  String _trc20Addr = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
+  String _bep20Addr = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
+
   bool _sending = false;
   String? _bannerMsg;
   bool _bannerError = false;
@@ -24,17 +28,30 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
   @override
   void initState() {
     super.initState();
-    _fetchWalletAddress();
+    _loadBothWallets();
   }
 
-  Future<void> _fetchWalletAddress() async {
+  Future<void> _loadBothWallets() async {
     try {
-      final res = await ApiService.postSigned('/deposit/intent', {'network': _net, 'amount': 50});
-      if (mounted && '${res['address'] ?? ''}'.isNotEmpty) {
-        setState(() => _address = '${res['address']}');
+      final row = await Supabase.instance.client
+          .from('system_settings')
+          .select('value')
+          .inFilter('key', ['deposit_wallets', 'wallets'])
+          .limit(1)
+          .maybeSingle();
+      final val = row?['value'];
+      if (val is Map && mounted) {
+        final t = '${val['trc20'] ?? val['TRC20'] ?? ''}'.trim();
+        final b = '${val['bep20'] ?? val['BEP20'] ?? ''}'.trim();
+        setState(() {
+          if (t.startsWith('T') && t.length > 20) _trc20Addr = t;
+          if (b.startsWith('0x') && b.length > 20) _bep20Addr = b;
+        });
       }
     } catch (_) {}
   }
+
+  String get _activeAddress => _net == 'TRC20' ? _trc20Addr : _bep20Addr;
 
   Future<void> _submitPaid() async {
     final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0.0;
@@ -52,15 +69,20 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
     });
 
     try {
-      final intent = await ApiService.postSigned('/deposit/intent', {'network': _net, 'amount': amt});
-      await ApiService.postSigned('/deposit/sync', {});
+      final intent = await ApiService.postSigned('/deposit/intent', {
+        'network': _net,
+        'amount': amt,
+      });
       final expected = intent['expected_amount'] ?? amt;
+      try {
+        await ApiService.postSigned('/deposit/sync', {});
+      } catch (_) {}
 
       if (!mounted) return;
       setState(() {
         _sending = false;
         _bannerError = false;
-        _bannerMsg = 'Paid Recorded (\$$expected USDT)! Crediting within 3–5 minutes.';
+        _bannerMsg = 'Paid Recorded (\$$expected USDT • $_net)! Crediting within 3–5 minutes.';
       });
       widget.onSuccess();
       Future.delayed(const Duration(milliseconds: 1400), () {
@@ -68,10 +90,13 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
       });
     } catch (e) {
       if (mounted) {
+        final cleanErr = '$e'.replaceAll('Exception:', '').trim();
         setState(() {
           _sending = false;
           _bannerError = true;
-          _bannerMsg = '${'$e'.replaceAll('Exception:', '').trim()}';
+          _bannerMsg = cleanErr.contains('row-level') || cleanErr.contains('relation')
+              ? 'Deposit server policy error. Please ensure Worker /deposit/intent uses Service Role key.'
+              : cleanErr;
         });
       }
     }
@@ -79,9 +104,16 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isTrc = _net == 'TRC20';
+    final accent = isTrc ? AppColors.emeraldMint : AppColors.royalGold;
+    final addr = _activeAddress;
+
     return Dialog(
       backgroundColor: AppColors.cardDark,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: accent.withValues(alpha: 0.45)),
+      ),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(18),
         child: Column(
@@ -111,41 +143,57 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
                   ],
                 ),
               ),
-            const Text('Deposit USDT Vault', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'TRC20', label: Text('TRC20')),
-                ButtonSegment(value: 'BEP20', label: Text('BEP20')),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Deposit USDT', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(8)),
+                  child: Text(isTrc ? 'TRON TRC20' : 'BNB BEP20', style: TextStyle(color: accent, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                ),
               ],
-              selected: {_net},
-              onSelectionChanged: (s) {
-                setState(() => _net = s.first);
-                _fetchWalletAddress();
-              },
             ),
             const SizedBox(height: 12),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'TRC20', label: Text('Tron (TRC20)')),
+                ButtonSegment(value: 'BEP20', label: Text('BNB (BEP20)')),
+              ],
+              selected: {_net},
+              onSelectionChanged: (s) => setState(() => _net = s.first),
+            ),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: QrImageView(data: _address, size: 140),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: accent, width: 2),
+              ),
+              child: QrImageView(data: addr, size: 145),
             ),
             const SizedBox(height: 10),
             InkWell(
               onTap: () {
-                Clipboard.setData(ClipboardData(text: _address));
+                Clipboard.setData(ClipboardData(text: addr));
                 setState(() {
                   _bannerError = false;
-                  _bannerMsg = '$_net Wallet Address Copied!';
+                  _bannerMsg = '$_net Address Copied!';
                 });
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.bgNavy,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: accent.withValues(alpha: 0.35)),
+                ),
                 child: Row(
                   children: [
-                    Expanded(child: Text(_address, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
-                    const Icon(Icons.copy, size: 16, color: AppColors.emeraldMint),
+                    Expanded(child: Text(addr, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis)),
+                    const SizedBox(width: 8),
+                    Icon(Icons.copy, size: 17, color: accent),
                   ],
                 ),
               ),
@@ -154,23 +202,24 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
             TextField(
               controller: _amtCtrl,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Deposit Amount (\$50 - \$5,000)', border: OutlineInputBorder(), isDense: true),
+              decoration: const InputDecoration(labelText: 'Deposit Amount (\$50 - \$5,000 USDT)', border: OutlineInputBorder(), isDense: true),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: _txCtrl,
-              decoration: const InputDecoration(labelText: 'TXID / Hash (Optional)', border: OutlineInputBorder(), isDense: true),
+              decoration: const InputDecoration(labelText: 'TXID / Transaction Hash (Optional)', border: OutlineInputBorder(), isDense: true),
             ),
             const SizedBox(height: 14),
             Row(
               children: [
-                Expanded(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
+                Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))),
+                const SizedBox(width: 10),
                 Expanded(
                   flex: 2,
                   child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
+                    style: ElevatedButton.styleFrom(backgroundColor: accent, foregroundColor: AppColors.bgNavy, padding: const EdgeInsets.symmetric(vertical: 13)),
                     onPressed: _sending ? null : _submitPaid,
-                    child: Text(_sending ? 'Verifying...' : 'Paid', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    child: Text(_sending ? 'Verifying...' : 'Paid', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
                   ),
                 ),
               ],
