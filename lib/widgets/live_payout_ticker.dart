@@ -15,13 +15,14 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
   final _rng = Random();
   Timer? _timer;
 
+  // Strictly aligned with $50 - $5,000 institutional plan limits
   static const _entries = [
-    {'flag': '🇵🇰', 'name': 'Bilal M. (AX-8834)', 'rank': 'Silver Pro', 'dep': '50.00', 'wd': '210.00', 'net': 'TRC20'},
-    {'flag': '🇦🇪', 'name': 'Saad F. (AX-6192)', 'rank': 'Gold VIP', 'dep': '500.00', 'wd': '1,368.00', 'net': 'BEP20'},
-    {'flag': '🇸🇦', 'name': 'Tariq A. (AX-4029)', 'rank': 'Diamond VIP', 'dep': '2,000.00', 'wd': '840.00', 'net': 'TRC20'},
-    {'flag': '🇬🇧', 'name': 'Zain K. (AX-7741)', 'rank': 'Gold VIP', 'dep': '1,000.00', 'wd': '495.00', 'net': 'BEP20'},
-    {'flag': '🇵🇰', 'name': 'Usman R. (AX-9105)', 'rank': 'Silver Pro', 'dep': '200.00', 'wd': '320.00', 'net': 'TRC20'},
-    {'flag': '🇶🇦', 'name': 'Hamza S. (AX-3381)', 'rank': 'Platinum', 'dep': '1,500.00', 'wd': '1,120.00', 'net': 'BEP20'},
+    {'flag': '🇵🇰', 'name': 'Bilal M. (AX-8834)', 'rank': 'Start Vault', 'dep': '150.00', 'wd': '85.00', 'net': 'TRC20'},
+    {'flag': '🇦🇪', 'name': 'Saad F. (AX-6192)', 'rank': 'Silver VIP', 'dep': '700.00', 'wd': '420.00', 'net': 'BEP20'},
+    {'flag': '🇸🇦', 'name': 'Tariq A. (AX-4029)', 'rank': 'Diamond VIP', 'dep': '5,000.00', 'wd': '1,800.00', 'net': 'TRC20'},
+    {'flag': '🇬🇧', 'name': 'Zain K. (AX-7741)', 'rank': 'Gold Elite', 'dep': '1,500.00', 'wd': '675.00', 'net': 'BEP20'},
+    {'flag': '🇵🇰', 'name': 'Usman R. (AX-9105)', 'rank': 'Silver VIP', 'dep': '500.00', 'wd': '240.00', 'net': 'TRC20'},
+    {'flag': '🇶🇦', 'name': 'Hamza S. (AX-3381)', 'rank': 'Diamond VIP', 'dep': '3,000.00', 'wd': '1,260.00', 'net': 'BEP20'},
   ];
 
   int _depIdx = 0;
