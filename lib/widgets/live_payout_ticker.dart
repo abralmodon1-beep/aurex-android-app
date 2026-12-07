@@ -37,6 +37,21 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     'Hafiz R.', 'Kenji T.', 'Min-Jun K.', 'Wei L.', 'Rizwan B.',
   ];
 
+  static const Map<String, String> _countryFlags = {
+    'pakistan': '🇵🇰', 'united arab emirates': '🇦🇪', 'uae': '🇦🇪', 'saudi arabia': '🇸🇦',
+    'united kingdom': '🇬🇧', 'uk': '🇬🇧', 'united states': '🇺🇸', 'usa': '🇺🇸',
+    'canada': '🇨🇦', 'germany': '🇩🇪', 'france': '🇫🇷', 'italy': '🇮🇹', 'spain': '🇪🇸',
+    'turkey': '🇹🇷', 'türkiye': '🇹🇷', 'qatar': '🇶🇦', 'kuwait': '🇰🇼', 'oman': '🇴🇲',
+    'bahrain': '🇧🇭', 'malaysia': '🇲🇾', 'singapore': '🇸🇬', 'indonesia': '🇮🇩',
+    'india': '🇮🇳', 'bangladesh': '🇧🇩', 'sri lanka': '🇱🇰', 'nepal': '🇳🇵',
+    'china': '🇨🇳', 'japan': '🇯🇵', 'south korea': '🇰🇷', 'australia': '🇦🇺',
+    'new zealand': '🇳🇿', 'south africa': '🇿🇦', 'nigeria': '🇳🇬', 'egypt': '🇪🇬',
+    'brazil': '🇧🇷', 'mexico': '🇲🇽', 'argentina': '🇦🇷', 'netherlands': '🇳🇱',
+    'switzerland': '🇨🇭', 'sweden': '🇸🇪', 'norway': '🇳🇴', 'poland': '🇵🇱',
+    'russia': '🇷🇺', 'ukraine': '🇺🇦', 'thailand': '🇹🇭', 'vietnam': '🇻🇳',
+    'philippines': '🇵🇭', 'ireland': '🇮🇪', 'portugal': '🇵🇹', 'greece': '🇬🇷',
+  };
+
   static const _amounts = [
     ['Start Vault', '150.00', '95.00'],
     ['Silver VIP', '500.00', '240.00'],
@@ -72,31 +87,14 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     } catch (_) {}
   }
 
-  String _extractEmojiFlag(String raw) {
-    final l = raw.toLowerCase();
-    if (l.contains('pakistan')) return '🇵🇰';
-    if (l.contains('uae') || l.contains('emirates')) return '🇦🇪';
-    if (l.contains('saudi')) return '🇸🇦';
-    if (l.contains('uk') || l.contains('kingdom')) return '🇬🇧';
-    if (l.contains('malaysia')) return '🇲🇾';
-    if (l.contains('qatar')) return '🇶🇦';
-    if (l.contains('kuwait')) return '🇰🇼';
-    if (l.contains('oman')) return '🇴🇲';
-    if (l.contains('turkey') || l.contains('türkiye')) return '🇹🇷';
-    if (l.contains('usa') || l.contains('united states')) return '🇺🇸';
-    if (l.contains('canada')) return '🇨🇦';
-    if (l.contains('germany')) return '🇩🇪';
-    if (l.contains('india')) return '🇮🇳';
-    if (l.contains('bangladesh')) return '🇧🇩';
+  String _flagFor(String raw) {
     final flagMatch = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
     if (flagMatch != null) return flagMatch.group(0)!;
-    for (final entry in CountriesList.all) {
-      if (entry.toLowerCase().contains(l)) {
-        final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(entry);
-        if (m != null) return m.group(0)!;
-      }
+    final clean = raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim().toLowerCase();
+    for (final entry in _countryFlags.entries) {
+      if (clean.contains(entry.key)) return entry.value;
     }
-    return '🌍';
+    return '🌐';
   }
 
   String _nameForCountry(String country) {
@@ -112,12 +110,12 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
   }
 
   Map<String, String> _makeEntry() {
+    final pool = CountriesList.all.isNotEmpty
+        ? CountriesList.all
+        : ['Pakistan 🇵🇰', 'United Arab Emirates 🇦🇪', 'Saudi Arabia 🇸🇦', 'United Kingdom 🇬🇧', 'Malaysia 🇲🇾', 'Qatar 🇶🇦', 'Turkey 🇹🇷', 'United States 🇺🇸'];
     final useLocal = _rng.nextInt(100) < 68;
-    String chosen = _kycCountry;
-    if (!useLocal && CountriesList.all.isNotEmpty) {
-      chosen = CountriesList.all[_rng.nextInt(CountriesList.all.length)];
-    }
-    final flag = _extractEmojiFlag(chosen);
+    final chosen = useLocal ? _kycCountry : pool[_rng.nextInt(pool.length)];
+    final flag = _flagFor(chosen);
     final name = _nameForCountry(chosen);
     final idNum = 1000 + _rng.nextInt(8999);
     final tierRow = _amounts[_rng.nextInt(_amounts.length)];
@@ -177,18 +175,28 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
           const SizedBox(height: 12),
           Row(
             children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.bgNavy,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppColors.cardBorder),
+                ),
+                child: Text('${item['flag']}', style: const TextStyle(fontSize: 18)),
+              ),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
-                  '${item['flag']} ${item['name']}',
+                  '${item['name']}',
                   style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: 8),
-              Text('\$$amount USDT', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: accent)),
+              Text('\$$amount USDT', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: accent)),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
