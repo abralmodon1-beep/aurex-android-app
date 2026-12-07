@@ -28,25 +28,35 @@ class _RanksTabState extends State<RanksTab> {
     _loadPage(1);
   }
 
-  String _flagFor(String country) {
-    final l = country.toLowerCase();
-    for (final entry in CountriesList.all) {
-      if (entry.toLowerCase().contains(l)) {
-        final p = entry.split(' ');
-        if (p.isNotEmpty && p.first.runes.length >= 2) return p.first;
-      }
-    }
+  String _flagFor(String raw) {
+    final l = raw.toLowerCase();
     if (l.contains('pakistan')) return '🇵🇰';
     if (l.contains('uae') || l.contains('emirates')) return '🇦🇪';
     if (l.contains('saudi')) return '🇸🇦';
     if (l.contains('uk') || l.contains('kingdom')) return '🇬🇧';
+    if (l.contains('malaysia')) return '🇲🇾';
+    if (l.contains('qatar')) return '🇶🇦';
+    if (l.contains('kuwait')) return '🇰🇼';
+    if (l.contains('oman')) return '🇴🇲';
+    if (l.contains('turkey') || l.contains('türkiye')) return '🇹🇷';
+    if (l.contains('usa') || l.contains('united states')) return '🇺🇸';
+    if (l.contains('canada')) return '🇨🇦';
+    if (l.contains('germany')) return '🇩🇪';
+    if (l.contains('india')) return '🇮🇳';
+    if (l.contains('bangladesh')) return '🇧🇩';
+    final flagMatch = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
+    if (flagMatch != null) return flagMatch.group(0)!;
+    for (final entry in CountriesList.all) {
+      if (entry.toLowerCase().contains(l)) {
+        final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(entry);
+        if (m != null) return m.group(0)!;
+      }
+    }
     return '🌍';
   }
 
   String _cleanCountry(String raw) {
-    final parts = raw.split(' ');
-    if (parts.length > 1 && parts.first.runes.length >= 2) return parts.sublist(1).join(' ');
-    return raw;
+    return raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
   }
 
   String _uniqueName(String country, int seed) {
@@ -121,17 +131,20 @@ class _RanksTabState extends State<RanksTab> {
                       child: Column(
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Row(children: [
-                                Icon(Icons.emoji_events, color: AppColors.royalGold, size: 22),
-                                SizedBox(width: 8),
-                                Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold)),
-                              ]),
+                              const Icon(Icons.emoji_events, color: AppColors.royalGold, size: 20),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'Top Rank Leaders • Weekly',
+                                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                 decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
-                                child: Text('DAY $weekDay/7 • 5K CAP', style: const TextStyle(color: AppColors.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold)),
+                                child: Text('DAY $weekDay/7 • 5K', style: const TextStyle(color: AppColors.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),
@@ -144,22 +157,26 @@ class _RanksTabState extends State<RanksTab> {
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: Row(
                                 children: [
-                                  SizedBox(width: 42, child: Text('#$r', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: r <= 3 ? AppColors.royalGold : Colors.white70))),
-                                  Column(children: [
-                                    Text('${u['flag']}', style: const TextStyle(fontSize: 21)),
-                                    Text(ageLabel, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
-                                  ]),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                      Text('${u['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-                                      const SizedBox(height: 2),
-                                      Text('${u['tier']} • ${u['region']}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.emeraldMint)),
+                                  SizedBox(width: 38, child: Text('#$r', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: r <= 3 ? AppColors.royalGold : Colors.white70))),
+                                  SizedBox(
+                                    width: 36,
+                                    child: Column(children: [
+                                      Text('${u['flag']}', style: const TextStyle(fontSize: 22)),
+                                      Text(ageLabel, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
                                     ]),
                                   ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Text('${u['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
+                                      const SizedBox(height: 2),
+                                      Text('${u['tier']} • ${u['region']}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.emeraldMint), overflow: TextOverflow.ellipsis),
+                                    ]),
+                                  ),
+                                  const SizedBox(width: 6),
                                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                                    Text('\$${_fmt(u['invest'] as double)}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-                                    Text('+\$${(u['oneDayProfit'] as double).toStringAsFixed(2)} / 1d', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.royalGold)),
+                                    Text('\$${_fmt(u['invest'] as double)}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                                    Text('+\$${(u['oneDayProfit'] as double).toStringAsFixed(2)} / 1d', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.royalGold)),
                                   ]),
                                 ],
                               ),
