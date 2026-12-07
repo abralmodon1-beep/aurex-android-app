@@ -12,12 +12,12 @@ import '../auth/auth_screen.dart';
 import '../team/team_tab.dart';
 import 'app_update_screen.dart';
 import 'banks_wallets_screen.dart';
-import 'bind_usdt_dialog.dart';
+import 'crypto_wallet_screen.dart';
 import 'kyc_id_scan_dialog.dart';
+import 'profile_manage_screen.dart';
 
 class SettingsTab extends StatefulWidget {
   const SettingsTab({super.key});
-
   @override
   State<SettingsTab> createState() => _SettingsTabState();
 }
@@ -36,41 +36,26 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _fetchReleaseInfo() async {
-    String ver = AppConfig.appVersion;
+    String ver = AppConfig.appVersion.trim();
     String url = ['https://github.com', AppConfig.githubRepo, 'releases/latest/download/app-release.apk'].join('/');
     String notes = 'Latest institutional vault update.';
 
-    // 1. Direct GitHub Releases check (No Admin App needed)
     try {
-      final ghRes = await http
-          .get(Uri.parse(['https://github.com', AppConfig.githubRepo, 'releases/latest'].join('/')))
-          .timeout(const Duration(seconds: 6));
+      final apiUri = Uri.parse(['https://github.com', AppConfig.githubRepo, 'releases/latest'].join('/'));
+      final ghRes = await http.get(
+        apiUri,
+        headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'Aurex-Institutional-App'},
+      ).timeout(const Duration(seconds: 8));
+
       if (ghRes.statusCode == 200) {
         final data = jsonDecode(ghRes.body);
-        final tag = '${data['tag_name'] ?? ''}'.replaceAll('v', '').trim();
+        final tag = '${data['tag_name'] ?? ''}'.replaceAll(RegExp(r'^[vV]'), '').trim();
         final assets = data['assets'] is List ? data['assets'] as List : [];
         if (assets.isNotEmpty && assets.first['browser_download_url'] != null) {
           url = '${assets.first['browser_download_url']}';
         }
-        if (tag.isNotEmpty && tag != 'latest') ver = tag;
+        if (tag.isNotEmpty && tag.toLowerCase() != 'latest') ver = tag;
         if ('${data['body'] ?? ''}'.trim().isNotEmpty) notes = '${data['body']}'.trim();
-      }
-    } catch (_) {}
-
-    // 2. Also check Supabase app_release if newer
-    try {
-      final row = await Supabase.instance.client
-          .from('system_settings')
-          .select('value')
-          .eq('key', 'app_release')
-          .maybeSingle();
-      if (row != null && row['value'] is Map) {
-        final rel = Map<String, dynamic>.from(row['value']);
-        final dbVer = '${rel['latest_version'] ?? ''}'.trim();
-        final dbUrl = '${rel['apk_url'] ?? ''}'.trim();
-        if (dbVer.isNotEmpty && dbVer != '1.0.0') ver = dbVer;
-        if (dbUrl.startsWith('http')) url = dbUrl;
-        if ('${rel['notes'] ?? ''}'.trim().isNotEmpty) notes = '${rel['notes']}'.trim();
       }
     } catch (_) {}
 
@@ -111,13 +96,13 @@ class _SettingsTabState extends State<SettingsTab> {
       if (mounted) setState(() => _checkingUpdate = false);
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final loggedIn = AuthService.isLoggedIn;
     final isVerified = '${_profile?['kyc_status']}' == 'verified';
     final country = '${_profile?['kyc_country'] ?? 'Pakistan'}';
     final hasNew = _latestVersion != null && _latestVersion != AppConfig.appVersion;
+    final displayName = '${_profile?['full_name'] ?? _profile?['name'] ?? 'Manage Name, Photo & Account'}';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -130,6 +115,18 @@ class _SettingsTabState extends State<SettingsTab> {
           ],
         ),
         const SizedBox(height: 14),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.manage_accounts_outlined, color: AppColors.royalGold),
+            title: const Text('Profile Management', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileManageScreen(profile: _profile)));
+              _load();
+            },
+          ),
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.groups, color: AppColors.emeraldMint),
@@ -165,10 +162,14 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         Card(
           child: ListTile(
-            leading: const Icon(Icons.account_balance_wallet, color: AppColors.emeraldMint),
-            title: const Text('Withdrawal USDT Address'),
-            subtitle: Text('${_profile?['usdt_address'] ?? 'Not Bound Yet'}'),
-            onTap: () => BindUsdtDialog.show(context, profile: _profile, onSaved: _load),
+            leading: const Icon(Icons.currency_bitcoin, color: AppColors.emeraldMint),
+            title: const Text('Crypto Wallet', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Manage USDT (TRC20 / BEP20) & instant payouts'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => CryptoWalletScreen(profile: _profile)));
+              _load();
+            },
           ),
         ),
         Card(
