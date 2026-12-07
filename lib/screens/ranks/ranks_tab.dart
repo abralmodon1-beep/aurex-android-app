@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/app_colors.dart';
+import '../../core/countries_list.dart';
 import '../../services/api_service.dart';
 
 class RanksTab extends StatefulWidget {
@@ -15,19 +16,11 @@ class _RanksTabState extends State<RanksTab> {
   List<Map<String, dynamic>> _leaders = [];
   bool _loading = true;
 
-  static const _names = [
-    'Sheikh Daniyal R.', 'Chaudhry Tariq M.', 'Malik Usman K.', 'Sardar Bilal H.',
-    'Mian Hamza S.', 'Rana Kamran A.', 'Syed Zeeshan R.', 'Mirza Farhan T.',
-    'Chaudhry Adeel N.', 'Khawaja Salman Z.', 'Sheikh Haris W.', 'Malik Noman Q.',
-  ];
-  static const _global = [
-    ['🇦🇪', 'UAE', 'Al-Maktoum Vaults'],
-    ['🇬🇧', 'UK', 'Harrison Capital UK'],
-    ['🇸🇦', 'Saudi Arabia', 'Al-Rajhi Sovereign'],
-    ['🇶🇦', 'Qatar', 'Doha Wealth Partners'],
-    ['🇩🇪', 'Germany', 'Frankfurt Bullion AG'],
-    ['🇨🇦', 'Canada', 'Maple Institutional'],
-  ];
+  static const _pakFirst = ['Bilal', 'Usman', 'Hamza', 'Zeeshan', 'Tariq', 'Kamran', 'Adeel', 'Salman', 'Daniyal', 'Farhan', 'Haris', 'Noman'];
+  static const _pakLast = ['M.', 'R.', 'T.', 'A.', 'K.', 'N.', 'Z.', 'W.', 'Q.', 'H.', 'S.', 'B.'];
+  static const _arabNames = ['Saad Al-Farsi', 'Rashid Al-Maktoum', 'Faisal Al-Saud', 'Omar Al-Noor', 'Khalid Al-Qahtani', 'Sultan Al-Mansoor'];
+  static const _westNames = ['Oliver H.', 'Liam W.', 'Noah B.', 'Ethan C.', 'Lucas M.', 'Mason K.'];
+  static const _asianNames = ['Emre Y.', 'Arjun S.', 'Rohan K.', 'Aarav P.', 'Tanvir H.', 'Kenji T.'];
 
   @override
   void initState() {
@@ -35,37 +28,60 @@ class _RanksTabState extends State<RanksTab> {
     _loadPage(1);
   }
 
-  String _flag(String c) {
-    final l = c.toLowerCase();
+  String _flagFor(String country) {
+    final l = country.toLowerCase();
+    for (final entry in CountriesList.all) {
+      if (entry.toLowerCase().contains(l)) {
+        final p = entry.split(' ');
+        if (p.isNotEmpty && p.first.runes.length >= 2) return p.first;
+      }
+    }
     if (l.contains('pakistan')) return '🇵🇰';
     if (l.contains('uae') || l.contains('emirates')) return '🇦🇪';
     if (l.contains('saudi')) return '🇸🇦';
     if (l.contains('uk') || l.contains('kingdom')) return '🇬🇧';
-    if (l.contains('qatar')) return '🇶🇦';
     return '🌍';
+  }
+
+  String _cleanCountry(String raw) {
+    final parts = raw.split(' ');
+    if (parts.length > 1 && parts.first.runes.length >= 2) return parts.sublist(1).join(' ');
+    return raw;
+  }
+
+  String _uniqueName(String country, int seed) {
+    final l = country.toLowerCase();
+    if (l.contains('pakistan')) return '${_pakFirst[seed % _pakFirst.length]} ${_pakLast[(seed ~/ 3 + seed) % _pakLast.length]}';
+    if (l.contains('uae') || l.contains('emirates') || l.contains('saudi') || l.contains('qatar')) return _arabNames[seed % _arabNames.length];
+    if (l.contains('uk') || l.contains('kingdom') || l.contains('usa') || l.contains('canada') || l.contains('germany')) return _westNames[seed % _westNames.length];
+    return _asianNames[seed % _asianNames.length];
   }
 
   String _fmt(double v) => v.round().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
 
-  List<Map<String, dynamic>> _buildList(int page, String country) {
-    final now = DateTime.now().toUtc();
-    final day = now.millisecondsSinceEpoch ~/ 86400000;
-    final prog = (now.millisecondsSinceEpoch % 86400000) / 86400000.0;
+  List<Map<String, dynamic>> _buildWeeklyLeaders(int page, String kycCountry) {
+    final dayEpoch = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000;
     final start = (page - 1) * _pageSize + 1;
     return List.generate(_pageSize, (i) {
       final r = start + i;
-      final local = i < 12;
-      final g = _global[(day + r + i) % _global.length];
-      final inv = (50.0 + (((5000 - r) / 4999.0) * 4950.0) - (((day + r) % 5) * 10.0)).clamp(50.0, 5000.0);
-      final roi = inv >= 2000 ? 0.06 : (inv >= 1000 ? 0.05 : (inv >= 500 ? 0.04 : 0.03));
+      final isLocal = (i % 20) < 14;
+      String rawCountry = kycCountry;
+      if (!isLocal && CountriesList.all.isNotEmpty) {
+        rawCountry = CountriesList.all[(dayEpoch + r * 7 + i * 13) % CountriesList.all.length];
+      }
+      final country = _cleanCountry(rawCountry);
+      final idNum = 1000 + ((r * 37 + dayEpoch * 19 + i * 53) % 8999);
+      final invest = (50.0 + (((5000 - r) / 4999.0) * 4950.0) - (((dayEpoch + r) % 7) * 15.0)).clamp(50.0, 5000.0);
+      final roi = invest >= 2000 ? 0.06 : (invest >= 1000 ? 0.05 : (invest >= 500 ? 0.04 : 0.03));
       return {
         'rank': r,
-        'flag': local ? _flag(country) : g[0],
-        'name': local ? _names[(day + r) % _names.length] : g[2],
-        'region': local ? country : g[1],
-        'tier': inv >= 2000 ? 'DIAMOND VIP' : (inv >= 1000 ? 'GOLD ELITE' : (inv >= 500 ? 'SILVER VIP' : 'START VAULT')),
-        'invest': inv,
-        'profit': inv * roi * (0.35 + 0.65 * prog),
+        'flag': _flagFor(rawCountry),
+        'days': 1 + ((r * 43 + i * 29) % 730),
+        'name': '${_uniqueName(country, r + dayEpoch + i)} (AX-$idNum)',
+        'region': country,
+        'tier': invest >= 2000 ? 'DIAMOND VIP' : (invest >= 1000 ? 'GOLD ELITE' : (invest >= 500 ? 'SILVER VIP' : 'START VAULT')),
+        'invest': invest,
+        'oneDayProfit': invest * roi,
       };
     });
   }
@@ -78,14 +94,15 @@ class _RanksTabState extends State<RanksTab> {
       final prof = await ApiService.fetchUserProfile();
       if (prof != null && '${prof['kyc_country'] ?? ''}'.trim().isNotEmpty) c = '${prof['kyc_country']}'.trim();
     } catch (_) {}
-    if (mounted) setState(() { _page = target; _leaders = _buildList(target, c); _loading = false; });
+    if (mounted) setState(() { _page = target; _leaders = _buildWeeklyLeaders(target, c); _loading = false; });
   }
-
   @override
   Widget build(BuildContext context) {
     final maxP = _maxRanks ~/ _pageSize;
     final sNum = ((_page - 1) ~/ 4) * 4 + 1;
     final nums = List.generate(4, (i) => sNum + i).where((n) => n <= maxP).toList();
+    final weekDay = ((DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000) % 7) + 1;
+
     return Column(
       children: [
         Expanded(
@@ -109,34 +126,40 @@ class _RanksTabState extends State<RanksTab> {
                               const Row(children: [
                                 Icon(Icons.emoji_events, color: AppColors.royalGold, size: 22),
                                 SizedBox(width: 8),
-                                Text('Top Rank Vault Leaders', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                                Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold)),
                               ]),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                                 decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
-                                child: const Text('TOP 5,000 USERS', style: TextStyle(color: AppColors.emeraldMint, fontSize: 10.5, fontWeight: FontWeight.bold)),
+                                child: Text('DAY $weekDay/7 • 5K CAP', style: const TextStyle(color: AppColors.emeraldMint, fontSize: 10, fontWeight: FontWeight.bold)),
                               ),
                             ],
                           ),
                           const Divider(height: 22, color: AppColors.cardBorder),
                           ..._leaders.map((u) {
                             final r = u['rank'] as int;
+                            final days = u['days'] as int;
+                            final ageLabel = days >= 365 ? '${(days / 365).toStringAsFixed(1)}y' : '${days}d';
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 10),
                               child: Row(
                                 children: [
-                                  SizedBox(width: 44, child: Text('#$r', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: r <= 3 ? AppColors.royalGold : Colors.white70))),
-                                  Text('${u['flag']}', style: const TextStyle(fontSize: 22)),
+                                  SizedBox(width: 42, child: Text('#$r', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: r <= 3 ? AppColors.royalGold : Colors.white70))),
+                                  Column(children: [
+                                    Text('${u['flag']}', style: const TextStyle(fontSize: 21)),
+                                    Text(ageLabel, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
+                                  ]),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                      Text('${u['name']}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                                      Text('${u['tier']} • ${u['region']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.emeraldMint)),
+                                      Text('${u['name']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 2),
+                                      Text('${u['tier']} • ${u['region']}', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.emeraldMint)),
                                     ]),
                                   ),
                                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                                    Text('\$${_fmt(u['invest'] as double)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                                    Text('+\$${(u['profit'] as double).toStringAsFixed(0)} / 24h', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.royalGold)),
+                                    Text('\$${_fmt(u['invest'] as double)}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                                    Text('+\$${(u['oneDayProfit'] as double).toStringAsFixed(2)} / 1d', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.royalGold)),
                                   ]),
                                 ],
                               ),
