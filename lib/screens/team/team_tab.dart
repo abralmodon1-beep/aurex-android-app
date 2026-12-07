@@ -38,14 +38,16 @@ class _TeamTabState extends State<TeamTab> {
         if (byEmail != null) prof = Map<String, dynamic>.from(byEmail);
       }
       final refCode = '${prof?['custom_user_id'] ?? prof?['referral_code'] ?? ''}';
-      List<Map<String, dynamic>> members = [];
+      final members = <Map<String, dynamic>>[];
       if (refCode.isNotEmpty) {
         final res = await client
             .from('users')
             .select('id, custom_user_id, email, deposit_balance, created_at')
             .eq('referred_by', refCode)
             .order('created_at', ascending: false);
-        members = List<Map<String, dynamic>>from(res);
+        for (final row in (res as List)) {
+          members.add(Map<String, dynamic>.from(row));
+        }
       }
       if (mounted) {
         setState(() {
@@ -58,7 +60,6 @@ class _TeamTabState extends State<TeamTab> {
       if (mounted) setState(() => _loading = false);
     }
   }
-
   Future<void> _claimReferralBalance() async {
     final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
     if (refBal < 10.0) {
@@ -98,7 +99,7 @@ class _TeamTabState extends State<TeamTab> {
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              if (_bannerMsg != null) ...[
+              if (_bannerMsg != null)
                 Container(
                   padding: const EdgeInsets.all(10),
                   margin: const EdgeInsets.only(bottom: 12),
@@ -109,7 +110,6 @@ class _TeamTabState extends State<TeamTab> {
                   ),
                   child: Text(_bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
                 ),
-              ],
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -220,4 +220,3 @@ class _TeamTabState extends State<TeamTab> {
           );
   }
 }
-
