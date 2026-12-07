@@ -1,174 +1,223 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../services/api_service.dart';
-import '../../services/biometric_service.dart';
+import '../../services/auth_service.dart';
 
 class TeamTab extends StatefulWidget {
   const TeamTab({super.key});
-
   @override
   State<TeamTab> createState() => _TeamTabState();
 }
 
 class _TeamTabState extends State<TeamTab> {
-  final _promoCtrl = TextEditingController();
   Map<String, dynamic>? _profile;
+  List<Map<String, dynamic>> _invited = [];
   bool _loading = true;
-  bool _redeeming = false;
+  String? _bannerMsg;
+  bool _bannerError = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadTeam();
   }
 
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final p = await ApiService.fetchUserProfile();
-    if (mounted) setState(() => {_profile = p, _loading = false});
-  }
-
-  void _toast(String msg, {bool isError = false}) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: isError ? AppColors.coralRed : AppColors.emeraldMint),
-    );
-  }
-
-  Future<void> _redeemPromo() async {
-    final code = _promoCtrl.text.trim();
-    if (code.isEmpty) return;
-    setState(() => _redeeming = true);
-    try {
-      final res = await ApiService.postSigned('/v1/promo/redeem', {
-        'code': code,
-        'turnstile_token': 'app_native_verified',
-      });
-      _promoCtrl.clear();
-      _toast('Promo credited: \$${res['credited_bonus']} to Deposit Wallet!');
-      _load();
-    } catch (e) {
-      _toast(e.toString().replaceAll('Exception: ', ''), isError: true);
-    } finally {
-      if (mounted) setState(() => _redeeming = false);
-    }
-  }
-
-  Future<void> _withdrawReferral() async {
-    final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
-    if (refBal < 50.0) {
-      _toast('Minimum referral withdrawal is \$50.00', isError: true);
+  Future<void> _loadTeam() async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser ?? AuthService.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => _loading = false);
       return;
     }
-    final ok = await BiometricService.authenticate();
-    if (!ok) return;
     try {
-      await ApiService.postSigned('/v1/withdraw/request', {'source_type': 'referral', 'amount': refBal});
-      _toast('Referral withdrawal of \$${refBal.toStringAsFixed(2)} submitted!');
-      _load();
+      Map<String, dynamic>? prof = await ApiService.fetchUserProfile();
+      if (prof == null && user.email != null) {
+        final byEmail = await client.from('users').select().eq('email', user.email!).maybeSingle();
+        if (byEmail != null) prof = Map<String, dynamic>.from(byEmail);
+      }
+      final refCode = '${prof?['custom_user_id'] ?? prof?['referral_code'] ?? ''}';
+      List<Map<String, dynamic>> members = [];
+      if (refCode.isNotEmpty) {
+        final res = await client
+            .from('users')
+            .select('id, custom_user_id, email, deposit_balance, created_at')
+            .eq('referred_by', refCode)
+            .order('created_at', ascending: false);
+        members = List<Map<String, dynamic>>from(res);
+      }
+      if (mounted) {
+        setState(() {
+          _profile = prof;
+          _invited = members;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _claimReferralBalance() async {
+    final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
+    if (refBal < 10.0) {
+      setState(() {
+        _bannerError = true;
+        _bannerMsg = 'Minimum \$10.00 USDT qualified referral balance is required to transfer.';
+      });
+      return;
+    }
+    try {
+      final uid = '${_profile?['id']}';
+      final mainBal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
+      await Supabase.instance.client.from('users').update({
+        'deposit_balance': mainBal + refBal,
+        'referral_balance': 0.0,
+      }).eq('id', uid);
+      setState(() {
+        _bannerError = false;
+        _bannerMsg = '\$${refBal.toStringAsFixed(2)} USDT transferred to your Main Wallet!';
+      });
+      _loadTeam();
     } catch (e) {
-      _toast(e.toString().replaceAll('Exception: ', ''), isError: true);
+      setState(() {
+        _bannerError = true;
+        _bannerMsg = 'Transfer error: $e';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator(color: AppColors.emeraldMint));
-    final customId = _profile?['custom_user_id'] ?? 'AX-000000';
+    final code = '${_profile?['custom_user_id'] ?? 'AX-PENDING'}';
     final refBal = double.tryParse('${_profile?['referral_balance'] ?? 0}') ?? 0.0;
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text('Institutional Partner Network', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
+    return _loading
+        ? const Center(child: CircularProgressIndicator(color: AppColors.emeraldMint))
+        : ListView(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Your Partner Invite Code', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (_bannerMsg != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(
+                    color: (_bannerError ? AppColors.coralRed : AppColors.emeraldMint).withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
+                  ),
+                  child: Text(_bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
+                ),
+              ],
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.cardDark,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.45)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(customId, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.emeraldMint)),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: customId));
-                        _toast('Partner Invite Code copied!');
-                      },
-                      icon: const Icon(Icons.copy, size: 16),
-                      label: const Text('Copy ID'),
+                    const Text('Partner Invite Code & Qualified Rewards', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(code, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppColors.emeraldMint)),
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
+                          onPressed: () {
+                            Clipboard.setData(ClipboardData(text: code));
+                            setState(() {
+                              _bannerError = false;
+                              _bannerMsg = 'Invite Code $code copied to clipboard!';
+                            });
+                          },
+                          icon: const Icon(Icons.copy, size: 16),
+                          label: const Text('Copy Code', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 22, color: AppColors.cardBorder),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Text('Qualified Referral Balance', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                          Text('\$${refBal.toStringAsFixed(2)} USDT', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.royalGold)),
+                        ]),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: AppColors.bgNavy),
+                          onPressed: _claimReferralBalance,
+                          child: const Text('Transfer (\$10 Min)', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Earn \$2.50 (Start) • \$5.00 (Silver) • \$7.50 (Gold) • \$10.00 (Diamond VIP) after 7 active plan days.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.cardDark,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.emeraldMint.withValues(alpha: 0.35)),
                 ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Cleared Referral Rewards', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-                const SizedBox(height: 4),
-                Text('\$${refBal.toStringAsFixed(2)}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: AppColors.royalGold)),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.royalGold)),
-                    onPressed: _withdrawReferral,
-                    child: const Text('Withdraw Referral Balance (Min \$50)', style: TextStyle(color: AppColors.royalGold)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Redeem Institutional Promo Code', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                Row(
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _promoCtrl,
-                        textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(hintText: 'Enter Code (e.g. AUREX10)', isDense: true),
+                    Row(children: [
+                      Icon(Icons.verified_user_outlined, color: AppColors.emeraldMint, size: 18),
+                      SizedBox(width: 6),
+                      Text('Referral Bonus & 7-Day Risk Review Policy', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
+                    ]),
+                    SizedBox(height: 8),
+                    Text(
+                      '• Qualification Requirement: Invited partners must register with your code and activate a Vault Plan of \$50–\$5,000 USDT.\n'
+                      '• 7-Day Risk Review: Upon plan activation, commissions enter a 7-day compliance review window (Start +\$2.50, Silver +\$5.00, Gold +\$7.50, Diamond +\$10.00).\n'
+                      '• Auto-Credit Release: Rewards remain "Under Risk Review" until the 7-day requirement is completed, after which they are automatically credited to your balance.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary, height: 1.45),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Invited Partners (${_invited.length})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              if (_invited.isEmpty)
+                const Card(child: Padding(padding: EdgeInsets.all(16), child: Text('No invited partners yet. Share your code to start earning.', style: TextStyle(color: AppColors.textSecondary))))
+              else
+                ..._invited.map((m) {
+                  final joined = DateTime.tryParse('${m['created_at'] ?? ''}')?.toUtc();
+                  final daysOld = joined == null ? 0 : DateTime.now().toUtc().difference(joined).inDays;
+                  final qualified = daysOld >= 7;
+                  return Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: (qualified ? AppColors.emeraldMint : AppColors.royalGold).withValues(alpha: 0.16),
+                        child: Icon(qualified ? Icons.check_circle : Icons.hourglass_top, color: qualified ? AppColors.emeraldMint : AppColors.royalGold, size: 20),
+                      ),
+                      title: Text('${m['custom_user_id'] ?? 'Partner'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(qualified ? '7-Day Requirement Met' : 'Day $daysOld/7 • Awaiting \$50+ Plan & 7d Hold', style: const TextStyle(fontSize: 11)),
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: (qualified ? AppColors.emeraldMint : AppColors.royalGold).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          qualified ? 'AUTO-CREDITED' : 'UNDER RISK REVIEW',
+                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: qualified ? AppColors.emeraldMint : AppColors.royalGold),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-                      onPressed: _redeeming ? null : _redeemPromo,
-                      child: Text(_redeeming ? '...' : 'Redeem'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
+                  );
+                }),
+            ],
+          );
   }
 }
+
