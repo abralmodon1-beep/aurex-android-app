@@ -1,10 +1,8 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../core/app_colors.dart';
-import '../../services/api_service.dart';
+import '../core/app_colors.dart';
 
 class DepositQrDialog extends StatefulWidget {
   final VoidCallback onSuccess;
@@ -15,17 +13,18 @@ class DepositQrDialog extends StatefulWidget {
 }
 
 class _DepositQrDialogState extends State<DepositQrDialog> {
-  final _amtCtrl = TextEditingController(text: '100');
-  String _network = 'TRC20';
-  Map<String, dynamic> _wallets = {'trc20': '', 'bep20': ''};
-  bool _loading = true;
-  bool _submitting = false;
-  late final double _microCent;
+  final _amtCtrl = TextEditingController();
+  final _txCtrl = TextEditingController();
+  String _net = 'TRC20';
+  String _trcAddr = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
+  String _bepAddr = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
+  bool _sending = false;
+  String? _bannerMsg;
+  bool _bannerError = false;
 
   @override
   void initState() {
     super.initState();
-    _microCent = (Random().nextInt(89) + 10) / 100.0;
     _loadWallets();
   }
 
@@ -34,124 +33,179 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
       final row = await Supabase.instance.client
           .from('system_settings')
           .select('value')
-          .eq('key', 'wallets')
+          .eq('key', 'deposit_wallets')
           .maybeSingle();
       if (row != null && row['value'] is Map && mounted) {
-        setState(() => _wallets = Map<String, dynamic>.from(row['value']));
+        setState(() {
+          _trcAddr = '${row['value']['trc20'] ?? _trcAddr}';
+          _bepAddr = '${row['value']['bep20'] ?? _bepAddr}';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+    } catch (_) {}
   }
 
-  Future<void> _submitDeposit(double exactAmount, String address) async {
-    if (address.isEmpty || _submitting) return;
-    setState(() => _submitting = true);
-    try {
-      await ApiService.postSigned('/deposit/create', {
-        'network': _network,
-        'expected_amount': exactAmount,
-        'wallet_address': address,
+  Future<void> _submitPaid() async {
+    final amt = double.tryParse(_amtCtrl.text.trim()) ?? 0.0;
+    if (amt < 50 || amt > 5000) {
+      setState(() {
+        _bannerError = true;
+        _bannerMsg = 'Enter deposit amount between \$50 and \$5,000 USDT.';
       });
-      if (mounted) {
-        Navigator.pop(context);
-        widget.onSuccess();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Deposit of \$${exactAmount.toStringAsFixed(2)} registered! Auto-verifying...'),
-            backgroundColor: AppColors.emeraldMint,
-          ),
-        );
-      }
+      return;
+    }
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) {
+      setState(() {
+        _bannerError = true;
+        _bannerMsg = 'Please sign in first to submit a deposit.';
+      });
+      return;
+    }
+
+    setState(() {
+      _sending = true;
+      _bannerMsg = null;
+    });
+
+    try {
+      final nowIso = DateTime.now().toUtc().toIso8601String();
+      final tx = _txCtrl.text.trim().isEmpty
+          ? 'PAID-${DateTime.now().millisecondsSinceEpoch}'
+          : _txCtrl.text.trim();
+
+      await Supabase.instance.client.from('deposits').insert({
+        'user_id': user.id,
+        'network': _net,
+        'amount': amt,
+        'txid': tx,
+        'status': 'pending',
+        'created_at': nowIso,
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _bannerError = false;
+        _bannerMsg = 'Deposit of \$${amt.toStringAsFixed(2)} USDT recorded! Verifying on ledger.';
+      });
+      widget.onSuccess();
+      Future.delayed(const Duration(milliseconds: 1200), () {
+        if (mounted) Navigator.pop(context);
+      });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e'.replaceAll('Exception: ', '')), backgroundColor: AppColors.coralRed),
-        );
+        setState(() {
+          _sending = false;
+          _bannerError = true;
+          _bannerMsg = 'Deposit Error: ${'$e'.replaceAll('Exception: ', '')}';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _submitting = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final base = double.tryParse(_amtCtrl.text.trim()) ?? 0.0;
-    final fee = _network == 'TRC20' ? 1.0 : 0.0;
-    final exact = base > 0 ? base + fee + _microCent : 0.0;
-    final addr = (_network == 'TRC20' ? _wallets['trc20'] : _wallets['bep20'] ?? '').toString();
-
-    return AlertDialog(
+    final addr = _net == 'TRC20' ? _trcAddr : _bepAddr;
+    return Dialog(
       backgroundColor: AppColors.cardDark,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text('Institutional USDT Deposit', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-      content: _loading
-          ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
-          : SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  DropdownButtonFormField<String>(
-                    value: _network,
-                    dropdownColor: AppColors.bgNavy,
-                    decoration: const InputDecoration(labelText: 'Network Rail', border: OutlineInputBorder()),
-                    items: const [
-                      DropdownMenuItem(value: 'TRC20', child: Text('USDT (TRC20 • +\$1.00 Fee)')),
-                      DropdownMenuItem(value: 'BEP20', child: Text('USDT (BEP20 • \$0.00 Fee)')),
-                    ],
-                    onChanged: (v) => setState(() => _network = v!),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: _amtCtrl,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    decoration: const InputDecoration(labelText: 'Deposit Amount (USDT)', border: OutlineInputBorder()),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(12)),
-                    child: Column(
-                      children: [
-                        Text('Send Exact: \$${exact.toStringAsFixed(2)} USDT',
-                            style: const TextStyle(color: AppColors.royalGold, fontWeight: FontWeight.bold, fontSize: 14)),
-                        const SizedBox(height: 8),
-                        if (addr.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            color: Colors.white,
-                            child: QrImageView(data: addr, size: 135),
-                          ),
-                        const SizedBox(height: 8),
-                        SelectableText(addr.isEmpty ? 'Wallet configuring...' : addr,
-                            textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
-                        TextButton.icon(
-                          onPressed: addr.isEmpty
-                              ? null
-                              : () {
-                                  Clipboard.setData(ClipboardData(text: addr));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Wallet address copied!')),
-                                  );
-                                },
-                          icon: const Icon(Icons.copy, size: 15, color: AppColors.emeraldMint),
-                          label: const Text('Copy Wallet Address', style: TextStyle(color: AppColors.emeraldMint, fontSize: 12)),
-                        ),
-                      ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_bannerMsg != null) ...[
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: (_bannerError ? AppColors.coralRed : AppColors.emeraldMint).withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
+                ),
+                child: Row(
+                  children: [
+                    Icon(_bannerError ? Icons.error_outline : Icons.check_circle,
+                        color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _bannerMsg!,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+            ],
+            const Text('Deposit USDT Vault', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'TRC20', label: Text('TRC20')),
+                ButtonSegment(value: 'BEP20', label: Text('BEP20')),
+              ],
+              selected: {_net},
+              onSelectionChanged: (s) => setState(() => _net = s.first),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+              child: QrImageView(data: addr, size: 140),
+            ),
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: addr));
+                setState(() {
+                  _bannerError = false;
+                  _bannerMsg = '$_net Wallet Address Copied!';
+                });
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(addr, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+                    const Icon(Icons.copy, size: 16, color: AppColors.emeraldMint),
+                  ],
+                ),
               ),
             ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
-          onPressed: (_submitting || exact <= 0 || addr.isEmpty) ? null : () => _submitDeposit(exact, addr),
-          child: Text(_submitting ? 'Verifying...' : 'I Have Sent USDT', style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _amtCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(labelText: 'Deposit Amount (\$50 - \$5,000)', border: OutlineInputBorder(), isDense: true),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _txCtrl,
+              decoration: const InputDecoration(labelText: 'TXID / Hash (Optional)', border: OutlineInputBorder(), isDense: true),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))),
+                Expanded(
+                  flex: 2,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
+                    onPressed: _sending ? null : _submitPaid,
+                    child: Text(_sending ? 'Saving...' : 'Paid', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
