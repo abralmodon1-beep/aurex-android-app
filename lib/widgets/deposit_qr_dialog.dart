@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_colors.dart';
+import '../services/api_service.dart';
 
 class DepositQrDialog extends StatefulWidget {
   final VoidCallback onSuccess;
@@ -16,8 +16,7 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
   final _amtCtrl = TextEditingController();
   final _txCtrl = TextEditingController();
   String _net = 'TRC20';
-  String _trcAddr = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
-  String _bepAddr = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F';
+  String _address = 'T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb';
   bool _sending = false;
   String? _bannerMsg;
   bool _bannerError = false;
@@ -25,21 +24,14 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
   @override
   void initState() {
     super.initState();
-    _loadWallets();
+    _fetchWalletAddress();
   }
 
-  Future<void> _loadWallets() async {
+  Future<void> _fetchWalletAddress() async {
     try {
-      final row = await Supabase.instance.client
-          .from('system_settings')
-          .select('value')
-          .eq('key', 'deposit_wallets')
-          .maybeSingle();
-      if (row != null && row['value'] is Map && mounted) {
-        setState(() {
-          _trcAddr = '${row['value']['trc20'] ?? _trcAddr}';
-          _bepAddr = '${row['value']['bep20'] ?? _bepAddr}';
-        });
+      final res = await ApiService.postSigned('/deposit/intent', {'network': _net, 'amount': 50});
+      if (mounted && '${res['address'] ?? ''}'.isNotEmpty) {
+        setState(() => _address = '${res['address']}');
       }
     } catch (_) {}
   }
@@ -53,14 +45,6 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
       });
       return;
     }
-    final user = Supabase.instance.client.auth.currentUser;
-    if (user == null) {
-      setState(() {
-        _bannerError = true;
-        _bannerMsg = 'Please sign in first to submit a deposit.';
-      });
-      return;
-    }
 
     setState(() {
       _sending = true;
@@ -68,28 +52,18 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
     });
 
     try {
-      final nowIso = DateTime.now().toUtc().toIso8601String();
-      final tx = _txCtrl.text.trim().isEmpty
-          ? 'PAID-${DateTime.now().millisecondsSinceEpoch}'
-          : _txCtrl.text.trim();
-
-      await Supabase.instance.client.from('deposits').insert({
-        'user_id': user.id,
-        'network': _net,
-        'amount': amt,
-        'txid': tx,
-        'status': 'pending',
-        'created_at': nowIso,
-      });
+      final intent = await ApiService.postSigned('/deposit/intent', {'network': _net, 'amount': amt});
+      await ApiService.postSigned('/deposit/sync', {});
+      final expected = intent['expected_amount'] ?? amt;
 
       if (!mounted) return;
       setState(() {
         _sending = false;
         _bannerError = false;
-        _bannerMsg = 'Deposit of \$${amt.toStringAsFixed(2)} USDT recorded! Verifying on ledger.';
+        _bannerMsg = 'Paid Recorded (\$$expected USDT)! Crediting within 3–5 minutes.';
       });
       widget.onSuccess();
-      Future.delayed(const Duration(milliseconds: 1200), () {
+      Future.delayed(const Duration(milliseconds: 1400), () {
         if (mounted) Navigator.pop(context);
       });
     } catch (e) {
@@ -97,7 +71,7 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
         setState(() {
           _sending = false;
           _bannerError = true;
-          _bannerMsg = 'Deposit Error: ${'$e'.replaceAll('Exception: ', '')}';
+          _bannerMsg = '${'$e'.replaceAll('Exception:', '').trim()}';
         });
       }
     }
@@ -105,7 +79,6 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final addr = _net == 'TRC20' ? _trcAddr : _bepAddr;
     return Dialog(
       backgroundColor: AppColors.cardDark,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -114,7 +87,7 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_bannerMsg != null) ...[
+            if (_bannerMsg != null)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
@@ -132,16 +105,12 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
                     Expanded(
                       child: Text(
                         _bannerMsg!,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.bold,
-                            color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
             const Text('Deposit USDT Vault', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
             SegmentedButton<String>(
@@ -150,18 +119,21 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
                 ButtonSegment(value: 'BEP20', label: Text('BEP20')),
               ],
               selected: {_net},
-              onSelectionChanged: (s) => setState(() => _net = s.first),
+              onSelectionChanged: (s) {
+                setState(() => _net = s.first);
+                _fetchWalletAddress();
+              },
             ),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-              child: QrImageView(data: addr, size: 140),
+              child: QrImageView(data: _address, size: 140),
             ),
             const SizedBox(height: 10),
             InkWell(
               onTap: () {
-                Clipboard.setData(ClipboardData(text: addr));
+                Clipboard.setData(ClipboardData(text: _address));
                 setState(() {
                   _bannerError = false;
                   _bannerMsg = '$_net Wallet Address Copied!';
@@ -172,7 +144,7 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
                 decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(10)),
                 child: Row(
                   children: [
-                    Expanded(child: Text(addr, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
+                    Expanded(child: Text(_address, style: const TextStyle(fontSize: 11), overflow: TextOverflow.ellipsis)),
                     const Icon(Icons.copy, size: 16, color: AppColors.emeraldMint),
                   ],
                 ),
@@ -198,7 +170,7 @@ class _DepositQrDialogState extends State<DepositQrDialog> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: AppColors.emeraldMint, foregroundColor: AppColors.bgNavy),
                     onPressed: _sending ? null : _submitPaid,
-                    child: Text(_sending ? 'Saving...' : 'Paid', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                    child: Text(_sending ? 'Verifying...' : 'Paid', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                   ),
                 ),
               ],
