@@ -27,7 +27,7 @@ class _HomeTabState extends State<HomeTab> {
   Map<String, dynamic>? _profile;
   List<Map<String, dynamic>> _activePlans = [];
   List<Map<String, dynamic>> _deposits = [];
-  bool _loading = true;
+  List<Map<String, dynamic>> _withdrawals = [];
   double _liveProfit = 0.0;
   Timer? _ticker;
 
@@ -63,26 +63,22 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadAll() async {
-    if (!AuthService.isLoggedIn) {
-      if (mounted) setState(() => _loading = false);
-      return;
-    }
+    if (!AuthService.isLoggedIn) return;
     try {
       final prof = await ApiService.fetchUserProfile();
       final plans = await ApiService.fetchTable('user_plans', status: 'active');
       final deps = await ApiService.fetchTable('deposits');
+      final wds = await ApiService.fetchTable('withdrawals');
       if (mounted) {
         setState(() {
           _profile = prof;
           _activePlans = plans;
           _deposits = deps;
+          _withdrawals = wds;
           _liveProfit = _calcLiveProfit();
-          _loading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
-    }
+    } catch (_) {}
   }
 
   Future<bool> _ensureAuth() async {
@@ -96,7 +92,6 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final bal = double.tryParse('${_profile?['deposit_balance'] ?? 0}') ?? 0.0;
     final cap = _activePlans.fold<double>(0.0, (s, p) => s + (double.tryParse('${p['amount'] ?? p['principal'] ?? 0}') ?? 0.0));
-    final latestDep = _deposits.isNotEmpty ? _deposits.first : null;
 
     return RefreshIndicator(
       color: AppColors.emeraldMint,
@@ -104,44 +99,37 @@ class _HomeTabState extends State<HomeTab> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          HomeTopBar(profile: _profile, isLoggedIn: AuthService.isLoggedIn),
-          if (latestDep != null) ...[
-            const SizedBox(height: 10),
-            HomeAlertBanner(latestDeposit: latestDep),
-          ],
+          HomeTopBar(profile: _profile, onSignedIn: _loadAll),
+          const SizedBox(height: 10),
+          HomeAlertBanner(deposits: _deposits),
           const SizedBox(height: 12),
           HomeBalanceBox(
             totalBalance: bal + cap + _liveProfit,
-            walletBalance: bal,
-            loading: _loading,
+            availableBalance: bal,
             onDeposit: () async {
-              if (!await _ensureAuth()) return;
-              if (!mounted) return;
-              showDialog(context: context, builder: (_) => DepositQrDialog(profile: _profile, onSubmitted: _loadAll));
+              if (!await _ensureAuth() || !mounted) return;
+              showDialog(context: context, builder: (_) => DepositQrDialog(onSuccess: _loadAll));
             },
             onHistory: () async {
-              if (!await _ensureAuth()) return;
-              if (!mounted) return;
+              if (!await _ensureAuth() || !mounted) return;
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: AppColors.cardDark,
-                builder: (_) => const HomeHistorySheet(),
+                builder: (_) => HomeHistorySheet(deposits: _deposits, plans: _activePlans, withdrawals: _withdrawals),
               );
             },
             onClaim: () async {
-              if (!await _ensureAuth()) return;
-              if (!mounted) return;
+              if (!await _ensureAuth() || !mounted) return;
               showModalBottomSheet(
                 context: context,
                 isScrollControlled: true,
                 backgroundColor: AppColors.cardDark,
-                builder: (_) => ClaimUploadSheet(onSubmitted: _loadAll),
+                builder: (_) => const ClaimUploadSheet(),
               );
             },
             onWithdraw: () async {
-              if (!await _ensureAuth()) return;
-              if (!mounted) return;
+              if (!await _ensureAuth() || !mounted) return;
               showDialog(
                 context: context,
                 builder: (_) => UsdtWithdrawDialog(profile: _profile, availableBalance: bal, onSubmitted: _loadAll),
@@ -150,25 +138,19 @@ class _HomeTabState extends State<HomeTab> {
           ),
           const SizedBox(height: 12),
           HomeCapitalCard(
-            activeCapital: cap,
-            activePlansCount: _activePlans.length,
-            onCancelTap: () async {
+            capital: cap,
+            count: _activePlans.length,
+            onCancel: () async {
               if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-              showDialog(
-                context: context,
-                builder: (_) => HomePlanDialogs.buildCancelDialog(context, plan: _activePlans.first, onDone: _loadAll),
-              );
+              HomePlanDialogs.showCancelDialog(context, plan: _activePlans.first, onDone: _loadAll);
             },
           ),
           const SizedBox(height: 12),
           HomeProfitCard(
-            liveProfit: _liveProfit,
+            profit: _liveProfit,
             onWithdrawProfit: () async {
               if (!await _ensureAuth() || _activePlans.isEmpty || !mounted) return;
-              showDialog(
-                context: context,
-                builder: (_) => HomePlanDialogs.buildClaimProfitDialog(context, plan: _activePlans.first, liveProfit: _liveProfit, onDone: _loadAll),
-              );
+              HomePlanDialogs.showTransferProfitDialog(context, plan: _activePlans.first, profit: _liveProfit, onDone: _loadAll);
             },
           ),
           const SizedBox(height: 16),
