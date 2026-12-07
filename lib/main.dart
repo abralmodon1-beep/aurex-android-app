@@ -59,10 +59,15 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 450),
+          transitionDuration: const Duration(milliseconds: 500),
           pageBuilder: (_, __, ___) => const MainShell(),
-          transitionsBuilder: (_, anim, __, child) =>
-              FadeTransition(opacity: anim, child: child),
+          transitionsBuilder: (_, anim, __, child) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim),
+              child: child,
+            ),
+          ),
         ),
       );
     });
@@ -73,7 +78,6 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
     _ctrl.dispose();
     super.dispose();
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -81,114 +85,62 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
         animation: _ctrl,
         builder: (_, __) {
           final t = _ctrl.value;
-          final fade = t < 0.2 ? (t / 0.2) : 1.0;
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: CustomPaint(painter: _SplashVaultPainter(t)),
-              ),
-              Center(
-                child: Opacity(
-                  opacity: fade,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SizedBox(
-                        width: 150,
-                        height: 150,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Transform.rotate(
-                              angle: t * 2 * pi,
-                              child: Container(
-                                width: 142,
-                                height: 142,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.royalGold.withValues(alpha: 0.65),
-                                    width: 2,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Transform.rotate(
-                              angle: -t * 3 * pi,
-                              child: Container(
-                                width: 114,
-                                height: 114,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.emeraldMint.withValues(alpha: 0.75),
-                                    width: 1.8,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              width: 82,
-                              height: 82,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xFF16223B), Color(0xFF0A0F1C)],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppColors.royalGold.withValues(alpha: 0.35),
-                                    blurRadius: 24,
-                                    spreadRadius: 2,
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(
-                                Icons.account_balance,
-                                color: AppColors.royalGold,
-                                size: 38,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 26),
-                      const Text(
+          final flipAngle = (t  LinearGradient(
+                        colors: const [Colors.white, AppColors.royalGold, Colors.white],
+                        stops: [
+                          (t - 0.25).clamp(0.0, 1.0),
+                          t.clamp(0.0, 1.0),
+                          (t + 0.25).clamp(0.0, 1.0),
+                        ],
+                      ).createShader(bounds),
+                      child: const Text(
                         'AUREX INSTITUTIONAL',
                         style: TextStyle(
-                          fontSize: 22,
+                          fontSize: 23,
                           fontWeight: FontWeight.w900,
-                          letterSpacing: 3.0,
+                          letterSpacing: 3.2,
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        'SOVEREIGN PRIVATE WEALTH & VAULTS',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.8,
-                          color: AppColors.royalGold,
-                        ),
-                      ),
-                      const SizedBox(height: 30),
-                      SizedBox(
-                        width: 190,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: LinearProgressIndicator(
-                            value: t,
-                            minHeight: 4,
-                            backgroundColor: Colors.white12,
-                            valueColor: const AlwaysStoppedAnimation(AppColors.emeraldMint),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppColors.emeraldMint,
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'SOVEREIGN VAULT PROTOCOL',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 2.0,
+                            color: AppColors.emeraldMint,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 34),
+                    SizedBox(
+                      width: 210,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: LinearProgressIndicator(
+                          value: t,
+                          minHeight: 5,
+                          backgroundColor: Colors.white12,
+                          valueColor: const AlwaysStoppedAnimation(AppColors.royalGold),
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -199,50 +151,84 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
   }
 }
 
-class _SplashVaultPainter extends CustomPainter {
+class _CinematicVaultPainter extends CustomPainter {
   final double t;
-  _SplashVaultPainter(this.t);
+  _CinematicVaultPainter(this.t);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2 - 30);
+    final c = Offset(size.width / 2, size.height / 2 - 38);
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0xFF101C36), Color(0xFF070B14)],
-          radius: 0.9,
+          colors: [Color(0xFF152547), Color(0xFF060A14)],
+          radius: 0.95,
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
-    // Expanding sonar pulse rings
-    for (int i = 0; i < 3; i++) {
-      final p = (t * 1.5 + i * 0.33) % 1.0;
-      final radius = 55 + p * 170;
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color = (i.isEven ? AppColors.royalGold : AppColors.emeraldMint)
-              .withValues(alpha: (1.0 - p) * 0.25)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
-      );
+    // 1. Rotating Vault Gear Teeth Ring
+    final gearPaint = Paint()
+      ..color = AppColors.royalGold.withValues(alpha: 0.35)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (int i = 0; i < 24; i++) {
+      final a = (t * 2 * pi) + (i * pi / 12);
+      final p1 = Offset(c.dx + cos(a) * 82, c.dy + sin(a) * 82);
+      final p2 = Offset(c.dx + cos(a) * 94, c.dy + sin(a) * 94);
+      canvas.drawLine(p1, p2, gearPaint);
     }
 
-    // Orbiting gold & emerald nodes
-    for (int i = 0; i < 8; i++) {
-      final angle = (t * 2 * pi) + (i * pi / 4);
-      final orbitR = i.isEven ? 71.0 : 57.0;
-      final pos = Offset(center.dx + cos(angle) * orbitR, center.dy + sin(angle) * orbitR);
+    // 2. Counter-Rotating Emerald Radar Arc
+    final arcPaint = Paint()
+      ..color = AppColors.emeraldMint.withValues(alpha: 0.65)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    canvas.drawArc(Rect.fromCircle(center: c, radius: 108), -t * 4 * pi, pi * 0.8, false, arcPaint);
+    canvas.drawArc(Rect.fromCircle(center: c, radius: 108), -t * 4 * pi + pi, pi * 0.8, false, arcPaint);
+
+    // 3. Expanding Emerald Shockwave
+    final waveP = (t * 2.0) % 1.0;
+    canvas.drawCircle(
+      c,
+      65 + waveP * 180,
+      Paint()
+        ..color = AppColors.emeraldMint.withValues(alpha: (1.0 - waveP) * 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+
+    // 4. Sweeping Biometric Laser Beam
+    final scanY = (size.height * 0.15) + (sin(t * 3 * pi) * 0.5 + 0.5) * (size.height * 0.7);
+    canvas.drawLine(
+      Offset(0, scanY),
+      Offset(size.width, scanY),
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            AppColors.emeraldMint.withValues(alpha: 0.45),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromLTWH(0, scanY - 1, size.width, 2))
+        ..strokeWidth = 2.0,
+    );
+
+    // 5. 3D Starfield Depth Particles
+    for (int i = 0; i < 22; i++) {
+      final angle = i * 1.7;
+      final dist = ((t * 260 + i * 35) % 260);
+      final pos = Offset(c.dx + cos(angle) * dist, c.dy + sin(angle) * dist);
       canvas.drawCircle(
         pos,
-        3.2,
-        Paint()..color = i.isEven ? AppColors.royalGold : AppColors.emeraldMint,
+        (dist / 110).clamp(1.0, 3.0),
+        Paint()
+          ..color = (i.isEven ? AppColors.royalGold : AppColors.emeraldMint)
+              .withValues(alpha: (dist / 260).clamp(0.1, 0.75)),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SplashVaultPainter old) => old.t != t;
+  bool shouldRepaint(covariant _CinematicVaultPainter old) => old.t != t;
 }
