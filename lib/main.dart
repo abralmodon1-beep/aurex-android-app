@@ -85,7 +85,50 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
         animation: _ctrl,
         builder: (_, __) {
           final t = _ctrl.value;
-          final flipAngle = (t  LinearGradient(
+          final spin = (t * 2.2).clamp(0.0, 1.0) * 2 * pi;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(painter: _CinematicVaultPainter(t)),
+              ),
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.0015)
+                        ..rotateY(spin),
+                      child: Container(
+                        width: 96,
+                        height: 96,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF1F325C), Color(0xFF0A0F1C)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          border: Border.all(color: AppColors.royalGold, width: 2.2),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.royalGold.withValues(alpha: 0.45),
+                              blurRadius: 28,
+                              spreadRadius: 3,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.account_balance,
+                          color: AppColors.royalGold,
+                          size: 44,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 36),
+                    ShaderMask(
+                      shaderCallback: (bounds) => LinearGradient(
                         colors: const [Colors.white, AppColors.royalGold, Colors.white],
                         stops: [
                           (t - 0.25).clamp(0.0, 1.0),
@@ -150,7 +193,6 @@ class _SovereignSplashScreenState extends State<SovereignSplashScreen>
     );
   }
 }
-
 class _CinematicVaultPainter extends CustomPainter {
   final double t;
   _CinematicVaultPainter(this.t);
@@ -167,7 +209,6 @@ class _CinematicVaultPainter extends CustomPainter {
         ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
     );
 
-    // 1. Rotating Vault Gear Teeth Ring
     final gearPaint = Paint()
       ..color = AppColors.royalGold.withValues(alpha: 0.35)
       ..strokeWidth = 3
@@ -179,7 +220,6 @@ class _CinematicVaultPainter extends CustomPainter {
       canvas.drawLine(p1, p2, gearPaint);
     }
 
-    // 2. Counter-Rotating Emerald Radar Arc
     final arcPaint = Paint()
       ..color = AppColors.emeraldMint.withValues(alpha: 0.65)
       ..style = PaintingStyle.stroke
@@ -187,7 +227,6 @@ class _CinematicVaultPainter extends CustomPainter {
     canvas.drawArc(Rect.fromCircle(center: c, radius: 108), -t * 4 * pi, pi * 0.8, false, arcPaint);
     canvas.drawArc(Rect.fromCircle(center: c, radius: 108), -t * 4 * pi + pi, pi * 0.8, false, arcPaint);
 
-    // 3. Expanding Emerald Shockwave
     final waveP = (t * 2.0) % 1.0;
     canvas.drawCircle(
       c,
@@ -198,7 +237,6 @@ class _CinematicVaultPainter extends CustomPainter {
         ..strokeWidth = 2.0,
     );
 
-    // 4. Sweeping Biometric Laser Beam
     final scanY = (size.height * 0.15) + (sin(t * 3 * pi) * 0.5 + 0.5) * (size.height * 0.7);
     canvas.drawLine(
       Offset(0, scanY),
@@ -214,7 +252,6 @@ class _CinematicVaultPainter extends CustomPainter {
         ..strokeWidth = 2.0,
     );
 
-    // 5. 3D Starfield Depth Particles
     for (int i = 0; i < 22; i++) {
       final angle = i * 1.7;
       final dist = ((t * 260 + i * 35) % 260);
