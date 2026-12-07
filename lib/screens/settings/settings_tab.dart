@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../core/app_config.dart';
@@ -24,6 +26,8 @@ class _SettingsTabState extends State<SettingsTab> {
   Map<String, dynamic>? _profile;
   bool _checkingUpdate = false;
   String? _latestVersion;
+  String _latestApkUrl = '';
+  String _releaseNotes = 'Latest institutional vault update.';
 
   @override
   void initState() {
@@ -31,33 +35,75 @@ class _SettingsTabState extends State<SettingsTab> {
     _load();
   }
 
-  Future<void> _load() async {
-    if (!AuthService.isLoggedIn) return;
-    final p = await ApiService.fetchUserProfile();
-    if (mounted) setState(() => _profile = p);
-  }
+  Future<void> _fetchReleaseInfo() async {
+    String ver = AppConfig.appVersion;
+    String url = 'https://github.com{AppConfig.githubRepo}/releases/latest/download/app-release.apk';
+    String notes = 'Latest institutional vault update.';
 
-  Future<void> _openUpdateCenter() async {
-    setState(() => _checkingUpdate = true);
+    // 1. Direct GitHub Releases check (No Admin App needed)
+    try {
+      final ghRes = await http
+          .get(Uri.parse('https://github.com{AppConfig.githubRepo}/releases/latest'))
+          .timeout(const Duration(seconds: 6));
+      if (ghRes.statusCode == 200) {
+        final data = jsonDecode(ghRes.body);
+        final tag = '${data['tag_name'] ?? ''}'.replaceAll('v', '').trim();
+        final assets = data['assets'] is List ? data['assets'] as List : [];
+        if (assets.isNotEmpty && assets.first['browser_download_url'] != null) {
+          url = '${assets.first['browser_download_url']}';
+        }
+        if (tag.isNotEmpty && tag != 'latest') ver = tag;
+        if ('${data['body'] ?? ''}'.trim().isNotEmpty) notes = '${data['body']}'.trim();
+      }
+    } catch (_) {}
+
+    // 2. Also check Supabase app_release if newer
     try {
       final row = await Supabase.instance.client
           .from('system_settings')
           .select('value')
           .eq('key', 'app_release')
           .maybeSingle();
-      final rel = (row != null && row['value'] is Map) ? Map<String, dynamic>.from(row['value']) : {};
-      final latest = '${rel['latest_version'] ?? AppConfig.appVersion}'.trim();
-      final url = '${rel['apk_url'] ?? ''}'.trim();
-      if (mounted) setState(() => _latestVersion = latest);
+      if (row != null && row['value'] is Map) {
+        final rel = Map<String, dynamic>.from(row['value']);
+        final dbVer = '${rel['latest_version'] ?? ''}'.trim();
+        final dbUrl = '${rel['apk_url'] ?? ''}'.trim();
+        if (dbVer.isNotEmpty && dbVer != '1.0.0') ver = dbVer;
+        if (dbUrl.startsWith('http')) url = dbUrl;
+        if ('${rel['notes'] ?? ''}'.trim().isNotEmpty) notes = '${rel['notes']}'.trim();
+      }
+    } catch (_) {}
+
+    if (mounted) {
+      setState(() {
+        _latestVersion = ver;
+        _latestApkUrl = url;
+        _releaseNotes = notes;
+      });
+    }
+  }
+
+  Future<void> _load() async {
+    if (AuthService.isLoggedIn) {
+      final p = await ApiService.fetchUserProfile();
+      if (mounted) setState(() => _profile = p);
+    }
+    await _fetchReleaseInfo();
+  }
+
+  Future<void> _openUpdateCenter() async {
+    setState(() => _checkingUpdate = true);
+    try {
+      await _fetchReleaseInfo();
       if (!mounted) return;
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => AppUpdateScreen(
             currentVersion: AppConfig.appVersion,
-            latestVersion: latest,
-            apkUrl: url,
-            notes: '${rel['notes'] ?? 'System is running latest release.'}',
+            latestVersion: _latestVersion ?? AppConfig.appVersion,
+            apkUrl: _latestApkUrl,
+            notes: _releaseNotes,
           ),
         ),
       );
@@ -128,9 +174,11 @@ class _SettingsTabState extends State<SettingsTab> {
         Card(
           child: ListTile(
             leading: Icon(Icons.system_update, color: hasNew ? AppColors.royalGold : AppColors.emeraldMint),
-            title: Text(hasNew ? 'New Update: v$_latestVersion' : 'Updated (v${AppConfig.appVersion})',
-                style: const TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: Text(_checkingUpdate ? 'Checking...' : 'Tap to check release status'),
+            title: Text(
+              hasNew ? 'New Update Available: v$_latestVersion' : 'Updated (v${AppConfig.appVersion})',
+              style: TextStyle(fontWeight: FontWeight.bold, color: hasNew ? AppColors.royalGold : Colors.white),
+            ),
+            subtitle: Text(_checkingUpdate ? 'Checking GitHub releases...' : 'Tap to check or install update'),
             onTap: _checkingUpdate ? null : _openUpdateCenter,
           ),
         ),
