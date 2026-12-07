@@ -47,7 +47,6 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
       }
     } catch (_) {}
   }
-
   Future<void> _confirmBuy() async {
     if (!_agreed) {
       setState(() {
@@ -128,11 +127,12 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
       }
     }
   }
-
   @override
   Widget build(BuildContext context) {
     final dailyProfit = widget.amount * widget.dailyRate;
     final total30d = dailyProfit * 30;
+    final roiPct = (widget.dailyRate * 100).toStringAsFixed(1);
+
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 18, 18, MediaQuery.of(context).viewInsets.bottom + 20),
       child: SingleChildScrollView(
@@ -140,7 +140,7 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_bannerMsg != null) ...[
+            if (_bannerMsg != null)
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(10),
@@ -150,12 +150,8 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
                 ),
-                child: Text(
-                  _bannerMsg!,
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint),
-                ),
+                child: Text(_bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
               ),
-            ],
             Text('${widget.tierName} • Institutional Yield Contract', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
             Container(
@@ -174,7 +170,7 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
                   ]),
                   const SizedBox(height: 6),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    const Text('24h Daily ROI (${(widget.dailyRate * 100).toStringAsFixed(1)}%):', style: TextStyle(color: AppColors.textSecondary)),
+                    Text('24h Daily ROI ($roiPct%):', style: const TextStyle(color: AppColors.textSecondary)),
                     Text('+\$${dailyProfit.toStringAsFixed(2)} / day', style: const TextStyle(color: AppColors.royalGold, fontWeight: FontWeight.bold)),
                   ]),
                   const SizedBox(height: 6),
@@ -198,10 +194,7 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
               controlAffinity: ListTileControlAffinity.leading,
               activeColor: AppColors.emeraldMint,
               checkColor: AppColors.bgNavy,
-              title: const Text(
-                'I agree to the Institutional Yield Contract, 30-day term & 5% early exit fee policy.',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
+              title: const Text('I agree to the Institutional Yield Contract, 30-day term & 5% early exit fee policy.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
               value: _agreed,
               onChanged: (v) => setState(() => _agreed = v ?? false),
             ),
@@ -209,11 +202,7 @@ class _PlanInspectBuySheetState extends State<PlanInspectBuySheet> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _agreed ? AppColors.emeraldMint : Colors.white24,
-                  foregroundColor: AppColors.bgNavy,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
+                style: ElevatedButton.styleFrom(backgroundColor: _agreed ? AppColors.emeraldMint : Colors.white24, foregroundColor: AppColors.bgNavy, padding: const EdgeInsets.symmetric(vertical: 14)),
                 onPressed: _buying ? null : _confirmBuy,
                 child: Text(_buying ? 'Activating Vault...' : 'Confirm & Activate Vault', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
               ),
