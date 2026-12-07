@@ -37,6 +37,7 @@ class _HomeTabState extends State<HomeTab> {
   void initState() {
     super.initState();
     _loadAll();
+    Future.delayed(const Duration(milliseconds: 900), _loadAll);
     _authSub = Supabase.instance.client.auth.onAuthStateChange.listen((_) => _loadAll());
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _liveProfit = _calcLiveProfit());
@@ -68,7 +69,6 @@ class _HomeTabState extends State<HomeTab> {
       final rate = _resolveRate(p);
       final start = DateTime.tryParse('${p['last_claim_at'] ?? p['activated_at'] ?? p['created_at'] ?? ''}')?.toUtc();
       if (start == null || amt <= 0) continue;
-      // Increases every 1 second; 86,400 seconds = 1 complete 24-hour daily cycle
       final elapsedSec = now.difference(start).inSeconds.clamp(0, 30 * 86400);
       final exactDays = elapsedSec / 86400.0;
       final streakBonus = exactDays >= 15 ? 0.02 : (exactDays >= 7 ? 0.01 : 0.0);
@@ -78,7 +78,8 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   Future<void> _loadAll() async {
-    final user = Supabase.instance.client.auth.currentUser;
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser ?? AuthService.currentUser;
     if (user == null) {
       if (mounted) {
         setState(() {
@@ -92,21 +93,25 @@ class _HomeTabState extends State<HomeTab> {
       return;
     }
     try {
-      final prof = await ApiService.fetchUserProfile();
+      Map<String, dynamic>? prof = await ApiService.fetchUserProfile();
+      if (prof == null && user.email != null) {
+        final byEmail = await client.from('users').select().eq('email', user.email!).maybeSingle();
+        if (byEmail != null) prof = Map<String, dynamic>.from(byEmail);
+      }
       final uid = '${prof?['id'] ?? user.id}';
-      final plansRes = await Supabase.instance.client
+      final plansRes = await client
           .from('user_plans')
           .select()
           .or('user_id.eq.${user.id},user_id.eq.$uid')
           .eq('status', 'active')
           .order('created_at', ascending: false);
-      final depsRes = await Supabase.instance.client
+      final depsRes = await client
           .from('deposits')
           .select()
           .or('user_id.eq.${user.id},user_id.eq.$uid')
           .order('created_at', ascending: false)
           .limit(50);
-      final wdsRes = await Supabase.instance.client
+      final wdsRes = await client
           .from('withdrawals')
           .select()
           .or('user_id.eq.${user.id},user_id.eq.$uid')
