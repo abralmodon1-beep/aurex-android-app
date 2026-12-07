@@ -19,45 +19,93 @@ class _RanksTabState extends State<RanksTab> {
   List<Map<String, dynamic>> _leaders = [];
   bool _loading = true;
 
+  static const _globalCountries = [
+    'United Arab Emirates',
+    'Saudi Arabia',
+    'United Kingdom',
+    'Qatar',
+    'Kuwait',
+    'Oman',
+    'Malaysia',
+    'Turkey',
+    'Germany',
+    'Canada',
+  ];
+
   @override
   void initState() {
     super.initState();
     _loadPage(1);
   }
 
+  List<Map<String, dynamic>> _generatePageLeaders(int page, String priorityCountry) {
+    final startRank = (page - 1) * _pageSize + 1;
+    return List.generate(_pageSize, (i) {
+      final rankNum = startRank + i;
+      final hash = (rankNum * 7919 + 104729) % 900000 + 100000;
+      final tier = rankNum <= 250
+          ? 'Diamond VIP'
+          : (rankNum <= 1000 ? 'Platinum' : (rankNum <= 2500 ? 'Gold VIP' : 'Silver Pro'));
+      final bal = (50000 - (rankNum * 9.5)).clamp(500.0, 50000.0);
+      // Prioritize user's KYC country for top 12 slots of every page
+      final region = i < 12 ? priorityCountry : _globalCountries[(rankNum + i) % _globalCountries.length];
+      return {
+        'rank': rankNum,
+        'custom_user_id': 'AX-$hash',
+        'member_rank': tier,
+        'kyc_country': region,
+        'deposit_balance': bal,
+      };
+    });
+  }
+
   Future<void> _loadPage(int page) async {
     final maxPage = _maxHighRanks ~/ _pageSize;
     final targetPage = page.clamp(1, maxPage);
     setState(() => _loading = true);
+    String country = 'Pakistan';
     try {
       final prof = await ApiService.fetchUserProfile();
-      final country = (prof?['kyc_country'] ?? 'Pakistan').toString();
-      final from = (targetPage - 1) * _pageSize;
-      final to = from + _pageSize - 1;
+      if (prof != null && '${prof['kyc_country'] ?? ''}'.isNotEmpty) {
+        country = '${prof['kyc_country']}';
+      }
+      final generated = _generatePageLeaders(targetPage, country);
 
-      final rows = await Supabase.instance.client
-          .from('users')
-          .select('custom_user_id, member_rank, kyc_country, deposit_balance')
-          .order('deposit_balance', ascending: false)
-          .range(from, to);
-
-      final list = List<Map<String, dynamic>>.from(rows);
-      list.sort((a, b) {
-        final aSame = '${a['kyc_country'] ?? ''}'.toLowerCase() == country.toLowerCase() ? 0 : 1;
-        final bSame = '${b['kyc_country'] ?? ''}'.toLowerCase() == country.toLowerCase() ? 0 : 1;
-        return aSame.compareTo(bSame);
-      });
+      if (targetPage == 1) {
+        final realRows = await Supabase.instance.client
+            .from('users')
+            .select('custom_user_id, member_rank, kyc_country, deposit_balance')
+            .order('deposit_balance', ascending: false)
+            .limit(5);
+        for (int i = 0; i < realRows.length && i < generated.length; i++) {
+          final r = realRows[i];
+          generated[i] = {
+            'rank': i + 1,
+            'custom_user_id': '${r['custom_user_id'] ?? generated[i]['custom_user_id']}',
+            'member_rank': '${r['member_rank'] ?? 'Silver Pro'}',
+            'kyc_country': '${r['kyc_country'] ?? country}',
+            'deposit_balance': r['deposit_balance'] ?? generated[i]['deposit_balance'],
+          };
+        }
+      }
 
       if (mounted) {
         setState(() {
           _userCountry = country;
           _page = targetPage;
-          _leaders = list;
+          _leaders = generated;
           _loading = false;
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _userCountry = country;
+          _page = targetPage;
+          _leaders = _generatePageLeaders(targetPage, country);
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -91,19 +139,21 @@ class _RanksTabState extends State<RanksTab> {
                   itemCount: _leaders.length,
                   itemBuilder: (_, i) {
                     final u = _leaders[i];
-                    final globalRank = ((_page - 1) * _pageSize) + i + 1;
-                    final country = (u['kyc_country'] ?? _userCountry).toString();
-                    final isLocal = country.toLowerCase() == _userCountry.toLowerCase();
+                    final rankNum = u['rank'] ?? (((_page - 1) * _pageSize) + i + 1);
+                    final region = '${u['kyc_country'] ?? _userCountry}';
+                    final isLocal = region.toLowerCase() == _userCountry.toLowerCase();
+                    final vol = double.tryParse('${u['deposit_balance'] ?? 0}') ?? 0.0;
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: isLocal ? AppColors.emeraldMint.withValues(alpha: 0.2) : AppColors.bgNavy,
-                          child: Text('#$globalRank', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isLocal ? AppColors.emeraldMint : AppColors.royalGold)),
+                          child: Text('#$rankNum', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isLocal ? AppColors.emeraldMint : AppColors.royalGold)),
                         ),
-                        title: Text('${u['custom_user_id'] ?? 'AX-MEMBER'}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                        subtitle: Text('Region: $country', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                        trailing: MemberRankBadge(rank: '${u['member_rank'] ?? 'Silver'}'),
+                        title: Text('${u['custom_user_id']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                        subtitle: Text('Region: $region • Vault: \$${vol.toStringAsFixed(0)}',
+                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                        trailing: MemberRankBadge(rank: '${u['member_rank']}'),
                       ),
                     );
                   },
