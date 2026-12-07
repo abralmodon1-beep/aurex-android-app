@@ -50,18 +50,29 @@ class _HomeTabState extends State<HomeTab> {
     super.dispose();
   }
 
+  double _resolveRate(Map<String, dynamic> p) {
+    final raw = double.tryParse('${p['daily_rate'] ?? 0}') ?? 0.0;
+    if (raw > 0) return raw;
+    final tier = '${p['plan_tier'] ?? p['tier'] ?? ''}'.toLowerCase();
+    if (tier.contains('diamond')) return 0.06;
+    if (tier.contains('gold')) return 0.05;
+    if (tier.contains('silver')) return 0.04;
+    return 0.03;
+  }
+
   double _calcLiveProfit() {
     double sum = 0.0;
     final now = DateTime.now().toUtc();
     for (final p in _activePlans) {
       final amt = double.tryParse('${p['amount'] ?? p['principal'] ?? 0}') ?? 0.0;
-      final rate = double.tryParse('${p['daily_rate'] ?? 0.03}') ?? 0.03;
-      final start = DateTime.tryParse('${p['last_claim_at'] ?? p['created_at'] ?? ''}')?.toUtc();
-      if (start == null) continue;
-      final sec = now.difference(start).inSeconds.clamp(0, 30 * 86400);
-      final days = sec / 86400.0;
-      final bonus = days >= 15 ? 0.02 : (days >= 7 ? 0.01 : 0.0);
-      sum += amt * (rate + bonus) * days;
+      final rate = _resolveRate(p);
+      final start = DateTime.tryParse('${p['last_claim_at'] ?? p['activated_at'] ?? p['created_at'] ?? ''}')?.toUtc();
+      if (start == null || amt <= 0) continue;
+      // Increases every 1 second; 86,400 seconds = 1 complete 24-hour daily cycle
+      final elapsedSec = now.difference(start).inSeconds.clamp(0, 30 * 86400);
+      final exactDays = elapsedSec / 86400.0;
+      final streakBonus = exactDays >= 15 ? 0.02 : (exactDays >= 7 ? 0.01 : 0.0);
+      sum += amt * (rate + streakBonus) * exactDays;
     }
     return sum;
   }
