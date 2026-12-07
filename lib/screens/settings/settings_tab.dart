@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../core/app_config.dart';
 import '../../core/institutional_rules.dart';
@@ -34,10 +33,9 @@ class _SettingsTabState extends State<SettingsTab> {
     super.initState();
     _load();
   }
-
   Future<void> _fetchReleaseInfo() async {
     String ver = AppConfig.appVersion.trim();
-    String url = ['https://github.com', AppConfig.githubRepo, 'releases/latest/download/app-release.apk'].join('/');
+    final String url = ['https://workers.dev', 'download-apk'].join('/');
     String notes = 'Latest institutional vault update.';
 
     try {
@@ -50,10 +48,6 @@ class _SettingsTabState extends State<SettingsTab> {
       if (ghRes.statusCode == 200) {
         final data = jsonDecode(ghRes.body);
         final tag = '${data['tag_name'] ?? ''}'.replaceAll(RegExp(r'^[vV]'), '').trim();
-        final assets = data['assets'] is List ? data['assets'] as List : [];
-        if (assets.isNotEmpty && assets.first['browser_download_url'] != null) {
-          url = '${assets.first['browser_download_url']}';
-        }
         if (tag.isNotEmpty && tag.toLowerCase() != 'latest') ver = tag;
         if ('${data['body'] ?? ''}'.trim().isNotEmpty) notes = '${data['body']}'.trim();
       }
