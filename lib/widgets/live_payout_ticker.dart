@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../core/app_colors.dart';
+import '../core/countries_list.dart';
+import '../services/api_service.dart';
 import 'member_rank_badge.dart';
 
 class LivePayoutTickerCard extends StatefulWidget {
@@ -14,36 +16,117 @@ class LivePayoutTickerCard extends StatefulWidget {
 class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
   final _rng = Random();
   Timer? _timer;
+  String _kycCountry = 'Pakistan';
+  Map<String, String>? _depItem;
+  Map<String, String>? _wdItem;
 
-  // Strictly aligned with $50 - $5,000 institutional plan limits
-  static const _entries = [
-    {'flag': '🇵🇰', 'name': 'Bilal M. (AX-8834)', 'rank': 'Start Vault', 'dep': '150.00', 'wd': '85.00', 'net': 'TRC20'},
-    {'flag': '🇦🇪', 'name': 'Saad F. (AX-6192)', 'rank': 'Silver VIP', 'dep': '700.00', 'wd': '420.00', 'net': 'BEP20'},
-    {'flag': '🇸🇦', 'name': 'Tariq A. (AX-4029)', 'rank': 'Diamond VIP', 'dep': '5,000.00', 'wd': '1,800.00', 'net': 'TRC20'},
-    {'flag': '🇬🇧', 'name': 'Zain K. (AX-7741)', 'rank': 'Gold Elite', 'dep': '1,500.00', 'wd': '675.00', 'net': 'BEP20'},
-    {'flag': '🇵🇰', 'name': 'Usman R. (AX-9105)', 'rank': 'Silver VIP', 'dep': '500.00', 'wd': '240.00', 'net': 'TRC20'},
-    {'flag': '🇶🇦', 'name': 'Hamza S. (AX-3381)', 'rank': 'Diamond VIP', 'dep': '3,000.00', 'wd': '1,260.00', 'net': 'BEP20'},
+  static const _pakNames = [
+    'Bilal M.', 'Usman R.', 'Hamza T.', 'Zeeshan A.', 'Tariq M.',
+    'Kamran A.', 'Adeel N.', 'Salman Z.', 'Daniyal R.', 'Farhan T.',
+  ];
+  static const _arabNames = [
+    'Saad Al-Farsi', 'Rashid M.', 'Faisal Al-Saud', 'Omar N.', 'Khalid A.',
+    'Sultan M.', 'Nasser K.', 'Zayed Al-Nahyan', 'Tariq Al-Otaibi', 'Majid S.',
+  ];
+  static const _westNames = [
+    'Oliver H.', 'Liam W.', 'Noah B.', 'Ethan C.', 'Lucas M.',
+    'Mason K.', 'James R.', 'Henry D.', 'Alexander G.', 'Daniel P.',
+  ];
+  static const _asianNames = [
+    'Emre Y.', 'Arjun S.', 'Rohan K.', 'Aarav P.', 'Tanvir H.',
+    'Hafiz R.', 'Kenji T.', 'Min-Jun K.', 'Wei L.', 'Rizwan B.',
   ];
 
-  int _depIdx = 0;
-  int _wdIdx = 1;
+  static const _amounts = [
+    ['Start Vault', '150.00', '95.00'],
+    ['Silver VIP', '500.00', '240.00'],
+    ['Silver VIP', '750.00', '390.00'],
+    ['Gold Elite', '1,200.00', '540.00'],
+    ['Gold Elite', '1,500.00', '680.00'],
+    ['Diamond VIP', '3,000.00', '1,260.00'],
+    ['Diamond VIP', '5,000.00', '1,850.00'],
+  ];
 
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted) return;
-      setState(() {
-        _depIdx = _rng.nextInt(_entries.length);
-        _wdIdx = (_depIdx + 1 + _rng.nextInt(_entries.length - 1)) % _entries.length;
-      });
-    });
+    _rotate();
+    _loadCountry();
+    _timer = Timer.periodic(const Duration(seconds: 5), (_) => _rotate());
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     super.dispose();
+  }
+
+  Future<void> _loadCountry() async {
+    try {
+      final p = await ApiService.fetchUserProfile();
+      final c = '${p?['kyc_country'] ?? ''}'.trim();
+      if (c.isNotEmpty && mounted) {
+        setState(() => _kycCountry = c);
+        _rotate();
+      }
+    } catch (_) {}
+  }
+
+  String _flagFor(String country) {
+    final lower = country.toLowerCase();
+    for (final entry in CountriesList.all) {
+      if (entry.toLowerCase().contains(lower)) {
+        final parts = entry.split(' ');
+        if (parts.isNotEmpty && parts.first.runes.length >= 2) return parts.first;
+      }
+    }
+    if (lower.contains('pakistan')) return '🇵🇰';
+    if (lower.contains('uae') || lower.contains('emirates')) return '🇦🇪';
+    if (lower.contains('saudi')) return '🇸🇦';
+    if (lower.contains('uk') || lower.contains('kingdom')) return '🇬🇧';
+    return '🌍';
+  }
+
+  String _nameForCountry(String country) {
+    final l = country.toLowerCase();
+    if (l.contains('pakistan')) return _pakNames[_rng.nextInt(_pakNames.length)];
+    if (l.contains('uae') || l.contains('emirates') || l.contains('saudi') || l.contains('qatar') || l.contains('kuwait') || l.contains('oman')) {
+      return _arabNames[_rng.nextInt(_arabNames.length)];
+    }
+    if (l.contains('uk') || l.contains('kingdom') || l.contains('usa') || l.contains('states') || l.contains('canada') || l.contains('germany') || l.contains('france')) {
+      return _westNames[_rng.nextInt(_westNames.length)];
+    }
+    return _asianNames[_rng.nextInt(_asianNames.length)];
+  }
+
+  Map<String, String> _makeEntry() {
+    // 68% local KYC country priority, 32% random country from CountriesList
+    final useLocal = _rng.nextInt(100) < 68;
+    String chosen = _kycCountry;
+    if (!useLocal && CountriesList.all.isNotEmpty) {
+      chosen = CountriesList.all[_rng.nextInt(CountriesList.all.length)];
+    }
+    final flag = _flagFor(chosen);
+    final name = _nameForCountry(chosen);
+    final idNum = 1000 + _rng.nextInt(8999);
+    final tierRow = _amounts[_rng.nextInt(_amounts.length)];
+    final net = _rng.nextBool() ? 'TRC20' : 'BEP20';
+    return {
+      'flag': flag,
+      'name': '$name (AX-$idNum)',
+      'rank': tierRow[0],
+      'dep': tierRow[1],
+      'wd': tierRow[2],
+      'net': net,
+    };
+  }
+
+  void _rotate() {
+    if (!mounted) return;
+    setState(() {
+      _depItem = _makeEntry();
+      _wdItem = _makeEntry();
+    });
   }
 
   Widget _buildFeedCard({
@@ -103,8 +186,8 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
 
   @override
   Widget build(BuildContext context) {
-    final depItem = _entries[_depIdx];
-    final wdItem = _entries[_wdIdx];
+    final depItem = _depItem ?? _makeEntry();
+    final wdItem = _wdItem ?? _makeEntry();
     return Column(
       children: [
         _buildFeedCard(
@@ -126,3 +209,4 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     );
   }
 }
+
