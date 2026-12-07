@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
+import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/camera_qr_scanner.dart';
 
@@ -58,7 +59,7 @@ class _CryptoWalletScreenState extends State<CryptoWalletScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (bannerMsg != null) ...[
+                if (bannerMsg != null)
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
@@ -70,7 +71,6 @@ class _CryptoWalletScreenState extends State<CryptoWalletScreen> {
                     ),
                     child: Text(bannerMsg!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: bannerError ? AppColors.coralRed : AppColors.emeraldMint)),
                   ),
-                ],
                 Row(
                   children: [
                     const CircleAvatar(backgroundColor: Color(0xFF1B3A2E), child: Text('₮', style: TextStyle(color: AppColors.emeraldMint, fontSize: 20, fontWeight: FontWeight.bold))),
@@ -151,31 +151,21 @@ class _CryptoWalletScreenState extends State<CryptoWalletScreen> {
                             setSheet(() { bannerError = true; bannerMsg = 'Minimum withdrawal is \$20 USDT.'; });
                             return;
                           }
-                          final user = Supabase.instance.client.auth.currentUser ?? AuthService.currentUser;
-                          if (user == null) return;
                           setSheet(() { busy = true; bannerMsg = null; });
                           try {
-                            final uid = '${widget.profile?['id'] ?? user.id}';
-                            final row = await Supabase.instance.client.from('users').select('deposit_balance').eq('id', uid).single();
-                            final bal = double.tryParse('${row['deposit_balance'] ?? 0}') ?? 0.0;
-                            if (bal < amt) {
-                              setSheet(() { busy = false; bannerError = true; bannerMsg = 'Insufficient balance (\$${bal.toStringAsFixed(2)}).'; });
-                              return;
-                            }
-                            _wallets[chainKey] = {'nickname': nickCtrl.text.trim().isEmpty ? '$chainKey Vault' : nickCtrl.text.trim(), 'address': addrCtrl.text.trim()};
+                            _wallets[chainKey] = {
+                              'nickname': nickCtrl.text.trim().isEmpty ? '$chainKey Vault' : nickCtrl.text.trim(),
+                              'address': addrCtrl.text.trim(),
+                            };
                             await _saveToDb();
-                            await Supabase.instance.client.from('users').update({'deposit_balance': bal - amt}).eq('id', uid);
-                            await Supabase.instance.client.from('withdrawals').insert({
-                              'user_id': uid,
+                            await ApiService.postSigned('/withdrawal/request', {
                               'network': chainKey,
-                              'gross_amount': amt,
                               'wallet_address': addrCtrl.text.trim(),
-                              'status': 'pending',
-                              'created_at': DateTime.now().toUtc().toIso8601String(),
+                              'gross_amount': amt,
                             });
                             setSheet(() { busy = false; bannerError = false; bannerMsg = 'USDT Withdrawal of \$${amt.toStringAsFixed(2)} submitted!'; });
                           } catch (e) {
-                            setSheet(() { busy = false; bannerError = true; bannerMsg = 'Withdraw error: $e'; });
+                            setSheet(() { busy = false; bannerError = true; bannerMsg = '${'$e'.replaceAll('Exception:', '').trim()}'; });
                           }
                         },
                         child: const Text('Withdraw', style: TextStyle(fontWeight: FontWeight.bold)),
