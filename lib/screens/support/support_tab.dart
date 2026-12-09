@@ -21,9 +21,8 @@ class _SupportTabState extends State<SupportTab> {
   bool _sending = false;
   Timer? _timer;
 
-  bool _socialEnabled = true;
+  bool _telegramEnabled = true;
   String _telegramUrl = 'https://t.me';
-  String _whatsappUrl = 'https://wa.me';
 
   @override
   void initState() {
@@ -41,23 +40,21 @@ class _SupportTabState extends State<SupportTab> {
 
   Future<void> _loadSocialLinks() async {
     try {
-      final res = await http.get(Uri.parse('https://' 'aurex-backend.abralmodon1' '.workers.dev/public/live-feed'));
+      final res = await http.get(Uri.parse('https://workers.dev'));
       if (res.statusCode == 200 && mounted) {
         final data = jsonDecode(res.body);
         final links = data['support_links'] is Map ? Map<String, dynamic>.from(data['support_links']) : <String, dynamic>{};
         setState(() {
-          _socialEnabled = links['enabled'] != false;
+          _telegramEnabled = links['enabled'] != false;
           final tg = '${links['telegram_url'] ?? ''}'.trim();
-          final wa = '${links['whatsapp_url'] ?? ''}'.trim();
           if (tg.isNotEmpty) _telegramUrl = tg;
-          if (wa.isNotEmpty) _whatsappUrl = wa;
         });
       }
     } catch (_) {}
   }
 
-  Future<void> _openExternal(String rawUrl) async {
-    final uri = Uri.tryParse(rawUrl.trim());
+  Future<void> _openTelegram() async {
+    final uri = Uri.tryParse(_telegramUrl.trim());
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -131,40 +128,21 @@ class _SupportTabState extends State<SupportTab> {
                   ),
                 ],
               ),
-              if (_socialEnabled) ...[
+              if (_telegramEnabled && _telegramUrl.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    if (_telegramUrl.isNotEmpty)
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF229ED9),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                          ),
-                          onPressed: () => _openExternal(_telegramUrl),
-                          icon: const Icon(Icons.send, size: 16),
-                          label: const Text('Telegram Chat', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                        ),
-                      ),
-                    if (_telegramUrl.isNotEmpty && _whatsappUrl.isNotEmpty) const SizedBox(width: 10),
-                    if (_whatsappUrl.isNotEmpty)
-                      Expanded(
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF25D366),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-                          ),
-                          onPressed: () => _openExternal(_whatsappUrl),
-                          icon: const Icon(Icons.chat, size: 16),
-                          label: const Text('WhatsApp Support', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                        ),
-                      ),
-                  ],
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF229ED9),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    ),
+                    onPressed: _openTelegram,
+                    icon: const Icon(Icons.send, size: 17),
+                    label: const Text('Chat on Telegram Support (24/7)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  ),
                 ),
               ],
             ],
@@ -174,7 +152,7 @@ class _SupportTabState extends State<SupportTab> {
           child: _connecting
               ? const Center(child: CircularProgressIndicator(color: AppColors.emeraldMint))
               : _messages.isEmpty
-                  ? const Center(child: Text('Send a message below or use Telegram / WhatsApp above.', style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5)))
+                  ? const Center(child: Text('Send a message below or tap Telegram Support above.', style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5)))
                   : ListView.builder(
                       padding: const EdgeInsets.all(16),
                       itemCount: _messages.length,
