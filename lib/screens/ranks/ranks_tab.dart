@@ -3,17 +3,17 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import '../core/app_colors.dart';
-import '../services/api_service.dart';
-import '../widgets/member_rank_badge.dart';
+import '../../core/app_colors.dart';
+import '../../services/api_service.dart';
+import '../../widgets/member_rank_badge.dart';
 
-class RanksScreen extends StatefulWidget {
-  const RanksScreen({super.key});
+class RanksTab extends StatefulWidget {
+  const RanksTab({super.key});
   @override
-  State<RanksScreen> createState() => _RanksScreenState();
+  State<RanksTab> createState() => _RanksTabState();
 }
 
-class _RanksScreenState extends State<RanksScreen> {
+class _RanksTabState extends State<RanksTab> {
   final _rng = Random();
   Timer? _tickTimer;
   Timer? _shuffleTimer;
@@ -106,7 +106,6 @@ class _RanksScreenState extends State<RanksScreen> {
       }
     } catch (_) {}
   }
-
   String _flagFor(String raw) {
     final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
     if (m != null) return m.group(0)!;
@@ -120,9 +119,7 @@ class _RanksScreenState extends State<RanksScreen> {
     return '🇵🇰';
   }
 
-  String _cleanCountryName(String raw) {
-    return raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
-  }
+  String _cleanCountryName(String raw) => raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
 
   void _generateLeaders() {
     final manual = List<dynamic>.from(_rankCfg['manual_items'] ?? []);
@@ -131,15 +128,7 @@ class _RanksScreenState extends State<RanksScreen> {
         final rank = '${m['rank'] ?? 'Diamond VIP'}';
         final rate = rank.toLowerCase().contains('diamond') ? 6.0 : (rank.toLowerCase().contains('gold') ? 5.0 : (rank.toLowerCase().contains('silver') ? 4.0 : 3.0));
         final dep = double.tryParse('${m['amount'] ?? 1500}') ?? 1500.0;
-        return {
-          'flag': '${m['flag'] ?? '🇵🇰'}',
-          'name': '${m['name'] ?? 'Usman H. (AX-9204)'}',
-          'region': '${m['country'] ?? _userCountry}',
-          'rank': rank,
-          'deposit': dep,
-          'rate': rate,
-          'profit': dep * (rate / 100.0),
-        };
+        return {'flag': '${m['flag'] ?? '🇵🇰'}', 'name': '${m['name'] ?? 'Usman H. (AX-9204)'}', 'region': '${m['country'] ?? _userCountry}', 'rank': rank, 'deposit': dep, 'rate': rate, 'profit': dep * (rate / 100.0)};
       }).toList();
       return;
     }
@@ -156,44 +145,20 @@ class _RanksScreenState extends State<RanksScreen> {
 
     for (int i = 0; i < 24; i++) {
       final r = _rng.nextInt(100);
-      final chosenRaw = r < samePct
-          ? _userCountry
-          : (r < samePct + asiaPct ? _asiaPool[_rng.nextInt(_asiaPool.length)] : _europePool[_rng.nextInt(_europePool.length)]);
-
+      final chosenRaw = r < samePct ? _userCountry : (r < samePct + asiaPct ? _asiaPool[_rng.nextInt(_asiaPool.length)] : _europePool[_rng.nextInt(_europePool.length)]);
       int axId = 1000 + _rng.nextInt(8999);
-      while (usedIds.contains(axId)) {
-        axId = 1000 + _rng.nextInt(8999);
-      }
+      while (usedIds.contains(axId)) { axId = 1000 + _rng.nextInt(8999); }
       usedIds.add(axId);
 
       final tierRoll = _rng.nextInt(100);
       String rank = 'Basic Vault';
       double rate = 3.0;
       double dep = (100 + _rng.nextInt(400)).toDouble();
+      if (tierRoll >= bPct && tierRoll < bPct + sPct) { rank = 'Silver VIP'; rate = 4.0; dep = (500 + _rng.nextInt(1000)).toDouble(); }
+      else if (tierRoll >= bPct + sPct && tierRoll < bPct + sPct + gPct) { rank = 'Gold Elite'; rate = 5.0; dep = (1500 + _rng.nextInt(1500)).toDouble(); }
+      else if (tierRoll >= bPct + sPct + gPct) { rank = 'Diamond VIP'; rate = 6.0; dep = (3000 + _rng.nextInt(2000)).toDouble(); }
 
-      if (tierRoll >= bPct && tierRoll < bPct + sPct) {
-        rank = 'Silver VIP';
-        rate = 4.0;
-        dep = (500 + _rng.nextInt(1000)).toDouble();
-      } else if (tierRoll >= bPct + sPct && tierRoll < bPct + sPct + gPct) {
-        rank = 'Gold Elite';
-        rate = 5.0;
-        dep = (1500 + _rng.nextInt(1500)).toDouble();
-      } else if (tierRoll >= bPct + sPct + gPct) {
-        rank = 'Diamond VIP';
-        rate = 6.0;
-        dep = (3000 + _rng.nextInt(2000)).toDouble();
-      }
-
-      list.add({
-        'flag': _flagFor(chosenRaw),
-        'name': '${shuffledNames[i % shuffledNames.length]} (AX-$axId)',
-        'region': _cleanCountryName(chosenRaw),
-        'rank': rank,
-        'deposit': dep,
-        'rate': rate,
-        'profit': dep * (rate / 100.0) * (1 + _rng.nextInt(5)),
-      });
+      list.add({'flag': _flagFor(chosenRaw), 'name': '${shuffledNames[i % shuffledNames.length]} (AX-$axId)', 'region': _cleanCountryName(chosenRaw), 'rank': rank, 'deposit': dep, 'rate': rate, 'profit': dep * (rate / 100.0) * (1 + _rng.nextInt(5))});
     }
     list.sort((a, b) => (b['deposit'] as double).compareTo(a['deposit'] as double));
     _leaders = list;
@@ -212,31 +177,16 @@ class _RanksScreenState extends State<RanksScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.cardDark,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.emoji_events, color: AppColors.royalGold, size: 26),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                        Text('Verified Global & Regional Vault Holders', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
-                    child: const Text('DAY 7/7', style: TextStyle(color: AppColors.emeraldMint, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+              decoration: BoxDecoration(color: AppColors.cardDark, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.4))),
+              child: Row(children: [
+                const Icon(Icons.emoji_events, color: AppColors.royalGold, size: 26),
+                const SizedBox(width: 10),
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                  Text('Verified Global & Regional Vault Holders', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                ])),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)), child: const Text('DAY 7/7', style: TextStyle(color: AppColors.emeraldMint, fontSize: 11, fontWeight: FontWeight.bold))),
+              ]),
             ),
             const SizedBox(height: 12),
             ...List.generate(pageItems.length, (idx) {
@@ -246,77 +196,32 @@ class _RanksScreenState extends State<RanksScreen> {
               return Container(
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.cardDark,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.55) : AppColors.cardBorder),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.18) : AppColors.bgNavy,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text('#$rankNum', style: TextStyle(color: isTop3 ? AppColors.royalGold : Colors.white70, fontWeight: FontWeight.bold, fontSize: 13)),
-                    ),
-                    const SizedBox(width: 10),
-                    Text('${item['flag']}', style: const TextStyle(fontSize: 22)),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${item['name']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5), overflow: TextOverflow.ellipsis),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              MemberRankBadge(rank: '${item['rank']}'),
-                              const SizedBox(width: 6),
-                              Flexible(child: Text('• ${item['region']}', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary), overflow: TextOverflow.ellipsis)),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('\$${(item['deposit'] as double).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-                        const SizedBox(height: 3),
-                        Text('+\$${(item['profit'] as double).toStringAsFixed(4)}', style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold, fontSize: 12)),
-                      ],
-                    ),
-                  ],
-                ),
+                decoration: BoxDecoration(color: AppColors.cardDark, borderRadius: BorderRadius.circular(16), border: Border.all(color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.55) : AppColors.cardBorder)),
+                child: Row(children: [
+                  Container(width: 36, height: 36, alignment: Alignment.center, decoration: BoxDecoration(color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.18) : AppColors.bgNavy, borderRadius: BorderRadius.circular(10)), child: Text('#$rankNum', style: TextStyle(color: isTop3 ? AppColors.royalGold : Colors.white70, fontWeight: FontWeight.bold, fontSize: 13))),
+                  const SizedBox(width: 10),
+                  Text('${item['flag']}', style: const TextStyle(fontSize: 22)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${item['name']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5), overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 4),
+                    Row(children: [MemberRankBadge(rank: '${item['rank']}'), const SizedBox(width: 6), Flexible(child: Text('• ${item['region']}', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary), overflow: TextOverflow.ellipsis))]),
+                  ])),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text('\$${(item['deposit'] as double).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                    const SizedBox(height: 3),
+                    Text('+\$${(item['profit'] as double).toStringAsFixed(4)}', style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold, fontSize: 12)),
+                  ]),
+                ]),
               );
             }),
             const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (int p = 1; p <= 4; p++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text('$p', style: TextStyle(fontWeight: FontWeight.bold, color: _page == p ? Colors.black : Colors.white)),
-                      selected: _page == p,
-                      selectedColor: AppColors.emeraldMint,
-                      backgroundColor: AppColors.cardDark,
-                      onSelected: (_) => setState(() => _page = p),
-                    ),
-                  ),
-                const SizedBox(width: 6),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: Colors.black),
-                  onPressed: () => setState(() => _page = _page >= 4 ? 1 : _page + 1),
-                  child: const Text('Next >', style: TextStyle(fontWeight: FontWeight.bold)),
-                ),
-              ],
-            ),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (int p = 1; p <= 4; p++)
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ChoiceChip(label: Text('$p', style: TextStyle(fontWeight: FontWeight.bold, color: _page == p ? Colors.black : Colors.white)), selected: _page == p, selectedColor: AppColors.emeraldMint, backgroundColor: AppColors.cardDark, onSelected: (_) => setState(() => _page = p))),
+              const SizedBox(width: 6),
+              ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: Colors.black), onPressed: () => setState(() => _page = _page >= 4 ? 1 : _page + 1), child: const Text('Next >', style: TextStyle(fontWeight: FontWeight.bold))),
+            ]),
           ],
         ),
       ),
