@@ -1,7 +1,7 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/app_colors.dart';
 import '../../services/api_service.dart';
@@ -129,6 +129,7 @@ class _PlansTabState extends State<PlansTab> {
     final paid = double.tryParse((p['total_profit_paid'] ?? p['profit_pocket'] ?? 0).toString()) ?? 0.0;
     return paid + (amt * rate * (elapsedSec.clamp(0, 86400 * 30) / 86400.0));
   }
+
   void _openTierPackages(Map<String, dynamic> tier) {
     final name = tier['name'].toString();
     final Color accent = tier['color'] as Color;
@@ -164,10 +165,7 @@ class _PlansTabState extends State<PlansTab> {
                 ],
               ),
               const SizedBox(height: 4),
-              const Align(
-                alignment: Alignment.centerLeft,
-                child: Text('30-Day Term • +0.5% Principal Boost After Day 15 • Anytime Cancel', style: TextStyle(fontSize: 11.5, color: Colors.white70)),
-              ),
+              const Align(alignment: Alignment.centerLeft, child: Text('30-Day Term • +0.5% Principal Boost After Day 15 • Anytime Cancel', style: TextStyle(fontSize: 11.5, color: Colors.white70))),
               const SizedBox(height: 12),
               Expanded(
                 child: GridView.builder(
@@ -273,7 +271,41 @@ class _PlansTabState extends State<PlansTab> {
                   onTap: () => setSheet(() => agreed = !agreed),
                   child: Row(
                     children: [
-                       Future<void> _activatePlan(String tierName, double amount, double rate) async {
+                      Checkbox(value: agreed, activeColor: accent, checkColor: Colors.black, onChanged: (v) => setSheet(() => agreed = v == true)),
+                      const Expanded(child: Text('I Agree to the 30-day plan rules, principal-only yield calculation, and early exit policy.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: agreed ? accent : Colors.white12, foregroundColor: agreed ? Colors.black : Colors.white38, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                    onPressed: (!agreed || _busy) ? null : () async { Navigator.pop(ctx); await _activatePlan(name, amount, rate); },
+                    child: Text(agreed ? 'Confirm & Activate ' + _curr + amount.toStringAsFixed(0) + ' Plan' : 'Select "I Agree" to Continue', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _ruleRow(String title, String body) {
+    return RichText(
+      text: TextSpan(
+        style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.35),
+        children: [
+          TextSpan(text: title + ' ', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          TextSpan(text: body),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _activatePlan(String tierName, double amount, double rate) async {
     if (_walletBalance < amount) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Insufficient Available Wallet balance. Please deposit first.')));
       return;
@@ -345,38 +377,6 @@ class _PlansTabState extends State<PlansTab> {
       if (mounted) setState(() => _busy = false);
     }
   }
-    final days = _elapsedDays(p);
-    final isMature = days >= 30;
-    final principal = double.tryParse((p['principal'] ?? p['amount'] ?? 0).toString()) ?? 0.0;
-    final refund = isMature ? principal : principal * 0.95;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.cardDark,
-        title: const Text('Cancel Active Plan?', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: Text(isMature
-            ? '30-Day term complete! 100% principal (' + _curr + refund.toStringAsFixed(2) + ') will be returned with 0% fee.'
-            : 'Early exit before Day 30 incurs a 5% fee. ' + _curr + refund.toStringAsFixed(2) + ' USDT will be refunded immediately to your Available Wallet.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Plan')),
-          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm Cancel')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-
-    setState(() => _busy = true);
-    try {
-      await ApiService.post('/plan/cancel', {'plan_id': p['id'], 'normal_cancel': isMature});
-      await _loadData();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Plan cancelled. ' + _curr + refund.toStringAsFixed(2) + ' refunded to wallet.')));
-    } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
@@ -403,12 +403,7 @@ class _PlansTabState extends State<PlansTab> {
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             itemCount: _vipTiers.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 0.80,
-            ),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.80),
             itemBuilder: (_, i) {
               final tier = _vipTiers[i];
               final name = tier['name'].toString();
@@ -427,11 +422,7 @@ class _PlansTabState extends State<PlansTab> {
                 child: Container(
                   padding: const EdgeInsets.all(13),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [AppColors.cardDark, accent.withValues(alpha: 0.14)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    gradient: LinearGradient(colors: [AppColors.cardDark, accent.withValues(alpha: 0.14)], begin: Alignment.topLeft, end: Alignment.bottomRight),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.3),
                     boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.12), blurRadius: 12, offset: const Offset(0, 5))],
@@ -443,11 +434,7 @@ class _PlansTabState extends State<PlansTab> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                            decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(7)),
-                            child: Text(badge, style: TextStyle(color: accent, fontSize: 8.5, fontWeight: FontWeight.w900)),
-                          ),
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(7)), child: Text(badge, style: TextStyle(color: accent, fontSize: 8.5, fontWeight: FontWeight.w900))),
                           Icon(icon, color: accent, size: 20),
                         ],
                       ),
@@ -461,13 +448,7 @@ class _PlansTabState extends State<PlansTab> {
                           Text('Per Day: ' + _curr + minDaily.toStringAsFixed(2) + ' – ' + _curr + maxDaily.toStringAsFixed(2), style: const TextStyle(fontSize: 10.5, color: Colors.white70)),
                         ],
                       ),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
-                        alignment: Alignment.center,
-                        child: Text('Open ' + name + '  →', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12)),
-                      ),
+                      Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 8), decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)), alignment: Alignment.center, child: Text('Open ' + name + '  →', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 12))),
                     ],
                   ),
                 ),
