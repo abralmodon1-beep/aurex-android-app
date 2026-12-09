@@ -279,3 +279,187 @@ class _PlansTabState extends State<PlansTab> {
       ),
     );
   }
+  Widget _ruleRow(String title, String body) {
+    return RichText(
+      text: TextSpan(
+        style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.35),
+        children: [
+          TextSpan(text: title + ' ', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          TextSpan(text: body),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _activatePlan(String tierName, double amount, double rate) async {
+    if (_walletBalance < amount) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Insufficient Available Wallet balance. Please deposit first.')));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ApiService.post('/plan/activate', {'tier': tierName, 'principal': amount, 'daily_rate': rate});
+      await _loadData();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: AppColors.emeraldMint, content: Text(tierName + ' Plan (' + _curr + amount.toStringAsFixed(0) + ') Activated!', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _cancelPlan(Map<String, dynamic> p) async {
+    final days = _elapsedDays(p);
+    final isMature = days >= 30;
+    final principal = double.tryParse((p['principal'] ?? p['amount'] ?? 0).toString()) ?? 0.0;
+    final refund = isMature ? principal : principal * 0.95;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardDark,
+        title: const Text('Cancel Active Plan?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(isMature
+            ? '30-Day term complete! 100% principal (' + _curr + refund.toStringAsFixed(2) + ') will be returned with 0% fee.'
+            : 'Early exit before Day 30 incurs a 5% fee. ' + _curr + refund.toStringAsFixed(2) + ' USDT will be refunded immediately to your Available Wallet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Plan')),
+          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm Cancel')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _busy = true);
+    try {
+      await ApiService.post('/plan/cancel', {'plan_id': p['id'], 'normal_cancel': isMature});
+      await _loadData();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Plan cancelled. ' + _curr + refund.toStringAsFixed(2) + ' refunded to wallet.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      color: AppColors.emeraldMint,
+      onRefresh: _loadData,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('VIP Investment Plans', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(12)),
+                child: Text('Wallet: ' + _curr + _walletBalance.toStringAsFixed(2), style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold, fontSize: 12.5)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          const Text('30-Day Term • Live Per-Second Yield • +1% Principal Boost After Day 15', style: TextStyle(fontSize: 11.5, color: AppColors.royalGold, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 14),
+          ..._vipTiers.map((tier) {
+            final name = tier['name'].toString();
+            final badge = tier['badge'].toString();
+            final double minA = tier['min'] as double;
+            final double maxA = tier['max'] as double;
+            final double rate = tier['rate'] as double;
+            final double boostRate = tier['boostRate'] as double;
+            final Color accent = tier['color'] as Color;
+            final IconData icon = tier['icon'] as IconData;
+            final minDaily = minA * (rate / 100.0);
+            final maxDaily = maxA * (rate / 100.0);
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => _openTierPackages(tier),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [AppColors.cardDark, accent.withValues(alpha: 0.10)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: accent.withValues(alpha: 0.55), width: 1.3),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: accent.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(8)), child: Text(badge, style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.w900))),
+                          Row(children: [Icon(icon, color: accent, size: 22), const SizedBox(width: 6), Text(rate.toStringAsFixed(0) + '% Daily', style: TextStyle(color: accent, fontSize: 17, fontWeight: FontWeight.w900))]),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(name + ' Plan', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                          Text(_curr + minA.toStringAsFixed(0) + ' – ' + _curr + maxA.toStringAsFixed(0), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('• Daily Profit: ' + _curr + minDaily.toStringAsFixed(2) + ' – ' + _curr + maxDaily.toStringAsFixed(2) + ' USDT (Live every second)\n• Day 16–30 Boost: ' + boostRate.toStringAsFixed(0) + '%/day on original principal • Anytime Cancel', style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.4)),
+                      const SizedBox(height: 12),
+                      Container(width: double.infinity, padding: const EdgeInsets.symmetric(vertical: 11), decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(12)), alignment: Alignment.center, child: Text('View ' + name + ' Packages (2-Column Grid)  →', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 13))),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+          if (_activePlans.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text('Active Plans • Live Per-Second Counter', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            ..._activePlans.map((p) {
+              final effPct = (_effectiveRate(p) * 100).toStringAsFixed(1);
+              final liveEarn = _liveAccruedProfit(p);
+              final days = _elapsedDays(p);
+              final amt = double.tryParse((p['principal'] ?? p['amount'] ?? 0).toString()) ?? 0.0;
+              final perSec = (amt * _effectiveRate(p)) / 86400.0;
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: AppColors.cardDark, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.emeraldMint.withValues(alpha: 0.45))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text((p['tier'] ?? p['plan_tier'] ?? 'VIP').toString() + ' • ' + _curr + amt.toStringAsFixed(0) + ' USDT', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)), Text('+' + _curr + liveEarn.toStringAsFixed(6), style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.w900, fontSize: 15))]),
+                    const SizedBox(height: 6),
+                    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                      Text('Day ' + days.toString() + '/30 • Rate: ' + effPct + '%/d (+' + _curr + perSec.toStringAsFixed(6) + '/s)', style: const TextStyle(fontSize: 11.5, color: AppColors.royalGold)),
+                      SizedBox(
+                        height: 30,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.redAccent,
+                            side: const BorderSide(color: Colors.redAccent),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          onPressed: _busy ? null : () => _cancelPlan(p),
+                          child: const Text('Cancel Plan', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                    ]),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+}
