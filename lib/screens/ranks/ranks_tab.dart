@@ -1,297 +1,325 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../core/app_colors.dart';
-import '../../core/countries_list.dart';
-import '../../services/api_service.dart';
+import 'package:http/http.dart' as http;
+import '../core/app_colors.dart';
+import '../services/api_service.dart';
+import '../widgets/member_rank_badge.dart';
 
-class RanksTab extends StatefulWidget {
-  const RanksTab({super.key});
+class RanksScreen extends StatefulWidget {
+  const RanksScreen({super.key});
   @override
-  State<RanksTab> createState() => _RanksTabState();
+  State<RanksScreen> createState() => _RanksScreenState();
 }
 
-class _RanksTabState extends State<RanksTab> {
-  static const int _pageSize = 20;
-  static const int _maxRanks = 5000;
+class _RanksScreenState extends State<RanksScreen> {
+  final _rng = Random();
+  Timer? _tickTimer;
+  Timer? _shuffleTimer;
   int _page = 1;
+  String _userCountry = 'Pakistan';
+  Map<String, dynamic> _rankCfg = {};
   List<Map<String, dynamic>> _leaders = [];
-  bool _loading = true;
 
-  static const _pakFirst = ['Bilal', 'Usman', 'Hamza', 'Zeeshan', 'Tariq', 'Kamran', 'Adeel', 'Salman', 'Daniyal', 'Farhan', 'Haris', 'Noman'];
-  static const _pakLast = ['M.', 'R.', 'T.', 'A.', 'K.', 'N.', 'Z.', 'W.', 'Q.', 'H.', 'S.', 'B.'];
-  static const _arabNames = ['Saad Al-Farsi', 'Rashid Al-Maktoum', 'Faisal Al-Saud', 'Omar Al-Noor', 'Khalid Al-Qahtani', 'Sultan Al-Mansoor'];
-  static const _westNames = ['Oliver H.', 'Liam W.', 'Noah B.', 'Ethan C.', 'Lucas M.', 'Mason K.'];
-  static const _asianNames = ['Emre Y.', 'Arjun S.', 'Rohan K.', 'Aarav P.', 'Tanvir H.', 'Kenji T.'];
+  static const _asiaPool = [
+    'Afghanistan 🇦🇫', 'Armenia 🇦🇲', 'Azerbaijan 🇦🇿', 'Bahrain 🇧🇭', 'Bangladesh 🇧🇩',
+    'Bhutan 🇧🇹', 'Brunei 🇧🇳', 'Cambodia 🇰🇭', 'China 🇨🇳', 'Cyprus 🇨🇾',
+    'Georgia 🇬🇪', 'India 🇮🇳', 'Indonesia 🇮🇩', 'Iran 🇮🇷', 'Iraq 🇮🇶',
+    'Israel 🇮🇱', 'Japan 🇯🇵', 'Jordan 🇯🇴', 'Kazakhstan 🇰🇿', 'Kuwait 🇰🇼',
+    'Kyrgyzstan 🇰🇬', 'Laos 🇱🇦', 'Lebanon 🇱🇧', 'Malaysia 🇲🇾', 'Maldives 🇲🇻',
+    'Mongolia 🇲🇳', 'Myanmar 🇲🇲', 'Nepal 🇳🇵', 'North Korea 🇰🇵', 'Oman 🇴🇲',
+    'Pakistan 🇵🇰', 'Palestine 🇵🇸', 'Philippines 🇵🇭', 'Qatar 🇶🇦', 'Russia 🇷🇺',
+    'Saudi Arabia 🇸🇦', 'Singapore 🇸🇬', 'South Korea 🇰🇷', 'Sri Lanka 🇱🇰', 'Syria 🇸🇾',
+    'Taiwan 🇹🇼', 'Tajikistan 🇹🇯', 'Thailand 🇹🇭', 'Timor-Leste 🇹🇱', 'Turkey 🇹🇷',
+    'Turkmenistan 🇹🇲', 'United Arab Emirates 🇦🇪', 'Uzbekistan 🇺🇿', 'Vietnam 🇻🇳', 'Yemen 🇾🇪',
+  ];
 
-  static const Map<String, String> _countryFlags = {
-    'pakistan': '🇵🇰', 'united arab emirates': '🇦🇪', 'uae': '🇦🇪', 'saudi arabia': '🇸🇦',
-    'united kingdom': '🇬🇧', 'uk': '🇬🇧', 'united states': '🇺🇸', 'usa': '🇺🇸',
-    'canada': '🇨🇦', 'germany': '🇩🇪', 'france': '🇫🇷', 'italy': '🇮🇹', 'spain': '🇪🇸',
-    'turkey': '🇹🇷', 'türkiye': '🇹🇷', 'qatar': '🇶🇦', 'kuwait': '🇰🇼', 'oman': '🇴🇲',
-    'bahrain': '🇧🇭', 'malaysia': '🇲🇾', 'singapore': '🇸🇬', 'indonesia': '🇮🇩',
-    'india': '🇮🇳', 'bangladesh': '🇧🇩', 'sri lanka': '🇱🇰', 'nepal': '🇳🇵',
-    'china': '🇨🇳', 'japan': '🇯🇵', 'south korea': '🇰🇷', 'australia': '🇦🇺',
-    'new zealand': '🇳🇿', 'south africa': '🇿🇦', 'nigeria': '🇳🇬', 'egypt': '🇪🇬',
-    'brazil': '🇧🇷', 'mexico': '🇲🇽', 'argentina': '🇦🇷', 'netherlands': '🇳🇱',
-    'switzerland': '🇨🇭', 'sweden': '🇸🇪', 'norway': '🇳🇴', 'poland': '🇵🇱',
-    'russia': '🇷🇺', 'ukraine': '🇺🇦', 'thailand': '🇹🇭', 'vietnam': '🇻🇳',
-    'philippines': '🇵🇭', 'ireland': '🇮🇪', 'portugal': '🇵🇹', 'greece': '🇬🇷',
-  };
+  static const _europePool = [
+    'Albania 🇦🇱', 'Andorra 🇦🇩', 'Austria 🇦🇹', 'Belarus 🇧🇾', 'Belgium 🇧🇪',
+    'Bosnia and Herzegovina 🇧🇦', 'Bulgaria 🇧🇬', 'Croatia 🇭🇷', 'Czechia 🇨🇿', 'Denmark 🇩🇰',
+    'Estonia 🇪🇪', 'Finland 🇫🇮', 'France 🇫🇷', 'Germany 🇩🇪', 'Greece 🇬🇷',
+    'Hungary 🇭🇺', 'Iceland 🇮🇸', 'Ireland 🇮🇪', 'Italy 🇮🇹', 'Kosovo 🇽🇰',
+    'Latvia 🇱🇻', 'Liechtenstein 🇱🇮', 'Lithuania 🇱🇹', 'Luxembourg 🇱🇺', 'Malta 🇲🇹',
+    'Moldova 🇲🇩', 'Monaco 🇲🇨', 'Montenegro 🇲🇪', 'Netherlands 🇳🇱', 'North Macedonia 🇲🇰',
+    'Norway 🇳🇴', 'Poland 🇵🇱', 'Portugal 🇵🇹', 'Romania 🇷🇴', 'Russia 🇷🇺',
+    'San Marino 🇸🇲', 'Serbia 🇷🇸', 'Slovakia 🇸🇰', 'Slovenia 🇸🇮', 'Spain 🇪🇸',
+    'Sweden 🇸🇪', 'Switzerland 🇨🇭', 'Ukraine 🇺🇦', 'United Kingdom 🇬🇧',
+  ];
+
+  static const _uniquePool = [
+    'Usman H.', 'Zeeshan M.', 'Kamran T.', 'Salman N.', 'Farhan Q.', 'Noman S.',
+    'Usman R.', 'Bilal M.', 'Hamza T.', 'Adeel N.', 'Tariq M.', 'Saad Al-Farsi',
+    'Omar N.', 'Oliver H.', 'Liam W.', 'Arjun S.', 'Emre Y.', 'Kenji T.',
+    'Daniyal R.', 'Rizwan B.', 'Waqas K.', 'Haris B.', 'Junaid P.', 'Faisal H.',
+    'Khalid A.', 'Sultan M.', 'Zayed K.', 'Noah B.', 'Ethan C.', 'Lucas M.',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _loadPage(1);
-  }
-
-  String _flagFor(String raw) {
-    final flagMatch = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
-    if (flagMatch != null) return flagMatch.group(0)!;
-    final clean = _cleanCountry(raw).toLowerCase();
-    for (final entry in _countryFlags.entries) {
-      if (clean.contains(entry.key)) return entry.value;
-    }
-    return '🌐';
-  }
-
-  String _cleanCountry(String raw) {
-    return raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
-  }
-
-  String _uniqueName(String country, int seed) {
-    final l = country.toLowerCase();
-    if (l.contains('pakistan')) return '${_pakFirst[seed % _pakFirst.length]} ${_pakLast[(seed ~/ 3 + seed) % _pakLast.length]}';
-    if (l.contains('uae') || l.contains('emirates') || l.contains('saudi') || l.contains('qatar') || l.contains('kuwait') || l.contains('oman')) {
-      return _arabNames[seed % _arabNames.length];
-    }
-    if (l.contains('uk') || l.contains('kingdom') || l.contains('usa') || l.contains('states') || l.contains('canada') || l.contains('germany') || l.contains('france')) {
-      return _westNames[seed % _westNames.length];
-    }
-    return _asianNames[seed % _asianNames.length];
-  }
-
-  String _fmt(double v) => v.round().toString().replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (m) => '${m[1]},');
-
-  List<Map<String, dynamic>> _buildWeeklyLeaders(int page, String kycCountry) {
-    final dayEpoch = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000;
-    final start = (page - 1) * _pageSize + 1;
-    final pool = CountriesList.all.isNotEmpty
-        ? CountriesList.all
-        : ['Pakistan 🇵🇰', 'United Arab Emirates 🇦🇪', 'Saudi Arabia 🇸🇦', 'United Kingdom 🇬🇧', 'Malaysia 🇲🇾', 'Qatar 🇶🇦', 'Turkey 🇹🇷', 'United States 🇺🇸'];
-
-    return List.generate(_pageSize, (i) {
-      final r = start + i;
-      final isLocal = (i % 20) < 14;
-      String rawCountry = kycCountry;
-      if (!isLocal) {
-        rawCountry = pool[(dayEpoch + r * 7 + i * 13) % pool.length];
-      }
-      final country = _cleanCountry(rawCountry);
-      final idNum = 1000 + ((r * 37 + dayEpoch * 19 + i * 53) % 8999);
-      final invest = (50.0 + (((5000 - r) / 4999.0) * 4950.0) - (((dayEpoch + r) % 7) * 15.0)).clamp(50.0, 5000.0);
-      final roi = invest >= 2000 ? 0.06 : (invest >= 1000 ? 0.05 : (invest >= 500 ? 0.04 : 0.03));
-      return {
-        'rank': r,
-        'flag': _flagFor(rawCountry),
-        'days': 1 + ((r * 43 + i * 29) % 730),
-        'name': '${_uniqueName(country, r + dayEpoch + i)} (AX-$idNum)',
-        'region': country,
-        'tier': invest >= 2000 ? 'DIAMOND VIP' : (invest >= 1000 ? 'GOLD ELITE' : (invest >= 500 ? 'SILVER VIP' : 'START VAULT')),
-        'invest': invest,
-        'oneDayProfit': invest * roi,
-      };
+    _generateLeaders();
+    _loadRemoteConfig();
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        for (final item in _leaders) {
+          final dep = (item['deposit'] as double);
+          final rate = (item['rate'] as double);
+          final perSec = (dep * (rate / 100.0)) / 86400.0;
+          item['profit'] = (item['profit'] as double) + perSec;
+          if (_rng.nextInt(100) < 10) {
+            item['deposit'] = dep + (5 + _rng.nextInt(20)).toDouble();
+          }
+        }
+      });
+    });
+    _shuffleTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || _leaders.length < 4) return;
+      setState(() {
+        final i = _rng.nextInt(_leaders.length - 1);
+        final temp = _leaders[i];
+        _leaders[i] = _leaders[i + 1];
+        _leaders[i + 1] = temp;
+      });
     });
   }
 
-  Future<void> _loadPage(int p) async {
-    final target = p.clamp(1, _maxRanks ~/ _pageSize);
-    setState(() => _loading = true);
-    String c = 'Pakistan';
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    _shuffleTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadRemoteConfig() async {
     try {
-      final prof = await ApiService.fetchUserProfile();
-      if (prof != null && '${prof['kyc_country'] ?? ''}'.trim().isNotEmpty) c = '${prof['kyc_country']}'.trim();
+      final p = await ApiService.fetchUserProfile();
+      final c = '${p?['country'] ?? p?['kyc_country'] ?? ''}'.trim();
+      if (c.isNotEmpty && mounted) setState(() => _userCountry = c);
+      final res = await http.get(Uri.parse('https://' 'aurex-backend.abralmodon1' '.workers.dev/public/live-feed'));
+      if (res.statusCode == 200 && mounted) {
+        final data = jsonDecode(res.body);
+        final feeds = Map<String, dynamic>.from(data['live_feeds'] ?? {});
+        setState(() => _rankCfg = feeds['rank'] is Map ? Map<String, dynamic>.from(feeds['rank']) : {});
+        _generateLeaders();
+      }
     } catch (_) {}
-    if (mounted) {
-      setState(() {
-        _page = target;
-        _leaders = _buildWeeklyLeaders(target, c);
-        _loading = false;
+  }
+
+  String _flagFor(String raw) {
+    final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
+    if (m != null) return m.group(0)!;
+    final clean = raw.toLowerCase();
+    for (final item in [..._asiaPool, ..._europePool]) {
+      if (item.toLowerCase().contains(clean) && clean.isNotEmpty) {
+        final fm = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(item);
+        if (fm != null) return fm.group(0)!;
+      }
+    }
+    return '🇵🇰';
+  }
+
+  String _cleanCountryName(String raw) {
+    return raw.replaceAll(RegExp(r'[\u{1F1E6}-\u{1F1FF}]', unicode: true), '').trim();
+  }
+
+  void _generateLeaders() {
+    final manual = List<dynamic>.from(_rankCfg['manual_items'] ?? []);
+    if (_rankCfg['mode'] == 'MANUAL' && manual.isNotEmpty) {
+      _leaders = manual.map((m) {
+        final rank = '${m['rank'] ?? 'Diamond VIP'}';
+        final rate = rank.toLowerCase().contains('diamond') ? 6.0 : (rank.toLowerCase().contains('gold') ? 5.0 : (rank.toLowerCase().contains('silver') ? 4.0 : 3.0));
+        final dep = double.tryParse('${m['amount'] ?? 1500}') ?? 1500.0;
+        return {
+          'flag': '${m['flag'] ?? '🇵🇰'}',
+          'name': '${m['name'] ?? 'Usman H. (AX-9204)'}',
+          'region': '${m['country'] ?? _userCountry}',
+          'rank': rank,
+          'deposit': dep,
+          'rate': rate,
+          'profit': dep * (rate / 100.0),
+        };
+      }).toList();
+      return;
+    }
+
+    final samePct = (_rankCfg['same_country_pct'] ?? 70) as num;
+    final asiaPct = (_rankCfg['asia_pct'] ?? 20) as num;
+    final bPct = (_rankCfg['basic_pct'] ?? 50) as num;
+    final sPct = (_rankCfg['silver_pct'] ?? 35) as num;
+    final gPct = (_rankCfg['gold_pct'] ?? 10) as num;
+
+    final usedIds = <int>{};
+    final shuffledNames = List<String>.from(_uniquePool)..shuffle(_rng);
+    final list = <Map<String, dynamic>>[];
+
+    for (int i = 0; i < 24; i++) {
+      final r = _rng.nextInt(100);
+      final chosenRaw = r < samePct
+          ? _userCountry
+          : (r < samePct + asiaPct ? _asiaPool[_rng.nextInt(_asiaPool.length)] : _europePool[_rng.nextInt(_europePool.length)]);
+
+      int axId = 1000 + _rng.nextInt(8999);
+      while (usedIds.contains(axId)) {
+        axId = 1000 + _rng.nextInt(8999);
+      }
+      usedIds.add(axId);
+
+      final tierRoll = _rng.nextInt(100);
+      String rank = 'Basic Vault';
+      double rate = 3.0;
+      double dep = (100 + _rng.nextInt(400)).toDouble();
+
+      if (tierRoll >= bPct && tierRoll < bPct + sPct) {
+        rank = 'Silver VIP';
+        rate = 4.0;
+        dep = (500 + _rng.nextInt(1000)).toDouble();
+      } else if (tierRoll >= bPct + sPct && tierRoll < bPct + sPct + gPct) {
+        rank = 'Gold Elite';
+        rate = 5.0;
+        dep = (1500 + _rng.nextInt(1500)).toDouble();
+      } else if (tierRoll >= bPct + sPct + gPct) {
+        rank = 'Diamond VIP';
+        rate = 6.0;
+        dep = (3000 + _rng.nextInt(2000)).toDouble();
+      }
+
+      list.add({
+        'flag': _flagFor(chosenRaw),
+        'name': '${shuffledNames[i % shuffledNames.length]} (AX-$axId)',
+        'region': _cleanCountryName(chosenRaw),
+        'rank': rank,
+        'deposit': dep,
+        'rate': rate,
+        'profit': dep * (rate / 100.0) * (1 + _rng.nextInt(5)),
       });
     }
-  }
-  Color _rankAccent(int r) {
-    if (r == 1) return const Color(0xFFFFD700);
-    if (r == 2) return const Color(0xFFE0E0E0);
-    if (r == 3) return const Color(0xFFFFAB40);
-    return AppColors.emeraldMint;
+    list.sort((a, b) => (b['deposit'] as double).compareTo(a['deposit'] as double));
+    _leaders = list;
   }
 
   @override
   Widget build(BuildContext context) {
-    final maxP = _maxRanks ~/ _pageSize;
-    final sNum = ((_page - 1) ~/ 4) * 4 + 1;
-    final nums = List.generate(4, (i) => sNum + i).where((n) => n <= maxP).toList();
-    final weekDay = ((DateTime.now().toUtc().millisecondsSinceEpoch ~/ 86400000) % 7) + 1;
+    final start = (_page - 1) * 6;
+    final pageItems = _leaders.skip(start).take(6).toList();
 
-    return Column(
-      children: [
-        Container(
-          margin: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppColors.cardDark, AppColors.royalGold.withValues(alpha: 0.14)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
+    return Scaffold(
+      backgroundColor: AppColors.bgNavy,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(14),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.cardDark,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.emoji_events, color: AppColors.royalGold, size: 26),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                        Text('Verified Global & Regional Vault Holders', style: TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: AppColors.emeraldMint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
+                    child: const Text('DAY 7/7', style: TextStyle(color: AppColors.emeraldMint, fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                ],
+              ),
             ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppColors.royalGold.withValues(alpha: 0.45)),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.emoji_events, color: AppColors.royalGold, size: 22),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Top Rank Leaders • Weekly', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-                    Text('Verified Global & Regional Vault Holders', style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            const SizedBox(height: 12),
+            ...List.generate(pageItems.length, (idx) {
+              final rankNum = start + idx + 1;
+              final item = pageItems[idx];
+              final isTop3 = rankNum <= 3;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.emeraldMint.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.emeraldMint.withValues(alpha: 0.45)),
+                  color: AppColors.cardDark,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.55) : AppColors.cardBorder),
                 ),
-                child: Text('DAY $weekDay/7', style: const TextStyle(color: AppColors.emeraldMint, fontSize: 10.5, fontWeight: FontWeight.bold)),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator(color: AppColors.emeraldMint))
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-                  itemCount: _leaders.length,
-                  itemBuilder: (_, idx) {
-                    final u = _leaders[idx];
-                    final r = u['rank'] as int;
-                    final days = u['days'] as int;
-                    final ageLabel = days >= 365 ? '${(days / 365).toStringAsFixed(1)}y' : '${days}d';
-                    final isTop3 = r <= 3;
-                    final accent = _rankAccent(r);
-
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.cardDark,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isTop3 ? accent.withValues(alpha: 0.55) : AppColors.cardBorder,
-                          width: isTop3 ? 1.3 : 1.0,
-                        ),
+                        color: isTop3 ? AppColors.royalGold.withValues(alpha: 0.18) : AppColors.bgNavy,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Row(
+                      child: Text('#$rankNum', style: TextStyle(color: isTop3 ? AppColors.royalGold : Colors.white70, fontWeight: FontWeight.bold, fontSize: 13)),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('${item['flag']}', style: const TextStyle(fontSize: 22)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: isTop3 ? accent.withValues(alpha: 0.18) : AppColors.bgNavy,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              '#$r',
-                              style: TextStyle(
-                                fontSize: r >= 1000 ? 10.5 : 12.5,
-                                fontWeight: FontWeight.w900,
-                                color: isTop3 ? accent : Colors.white70,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Container(
-                            width: 42,
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.bgNavy,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: AppColors.cardBorder),
-                            ),
-                            child: Column(
-                              children: [
-                                Text('${u['flag']}', style: const TextStyle(fontSize: 20)),
-                                Text(ageLabel, style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('${u['name']}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
-                                const SizedBox(height: 3),
-                                Text('${u['tier']} • ${u['region']}', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent), overflow: TextOverflow.ellipsis),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
+                          Text('${item['name']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5), overflow: TextOverflow.ellipsis),
+                          const SizedBox(height: 4),
+                          Row(
                             children: [
-                              Text('\$${_fmt(u['invest'] as double)}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w900)),
-                              const SizedBox(height: 2),
-                              Text('+\$${(u['oneDayProfit'] as double).toStringAsFixed(2)} / 1d', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: AppColors.royalGold)),
+                              MemberRankBadge(rank: '${item['rank']}'),
+                              const SizedBox(width: 6),
+                              Flexible(child: Text('• ${item['region']}', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary), overflow: TextOverflow.ellipsis)),
                             ],
                           ),
                         ],
                       ),
-                    );
-                  },
-                ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 12),
-          color: AppColors.cardDark,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              ...nums.map((n) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: InkWell(
-                      onTap: () => _loadPage(n),
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: n == _page ? AppColors.emeraldMint : AppColors.bgNavy,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: n == _page ? AppColors.emeraldMint : AppColors.cardBorder),
-                        ),
-                        child: Text('$n', style: TextStyle(fontWeight: FontWeight.bold, color: n == _page ? AppColors.bgNavy : Colors.white)),
-                      ),
                     ),
-                  )),
-              if (_page < maxP) ...[
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text('\$${(item['deposit'] as double).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                        const SizedBox(height: 3),
+                        Text('+\$${(item['profit'] as double).toStringAsFixed(4)}', style: const TextStyle(color: AppColors.emeraldMint, fontWeight: FontWeight.bold, fontSize: 12)),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (int p = 1; p <= 4; p++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      label: Text('$p', style: TextStyle(fontWeight: FontWeight.bold, color: _page == p ? Colors.black : Colors.white)),
+                      selected: _page == p,
+                      selectedColor: AppColors.emeraldMint,
+                      backgroundColor: AppColors.cardDark,
+                      onSelected: (_) => setState(() => _page = p),
+                    ),
+                  ),
                 const SizedBox(width: 6),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: AppColors.bgNavy),
-                  onPressed: () => _loadPage(_page + 1),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.royalGold, foregroundColor: Colors.black),
+                  onPressed: () => setState(() => _page = _page >= 4 ? 1 : _page + 1),
                   child: const Text('Next >', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
