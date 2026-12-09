@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -271,60 +273,78 @@ class _PlansTabState extends State<PlansTab> {
                   onTap: () => setSheet(() => agreed = !agreed),
                   child: Row(
                     children: [
-                      Checkbox(value: agreed, activeColor: accent, checkColor: Colors.black, onChanged: (v) => setSheet(() => agreed = v == true)),
-                      const Expanded(child: Text('I Agree to the 30-day plan rules, principal-only yield calculation, and early exit policy.', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: agreed ? accent : Colors.white12, foregroundColor: agreed ? Colors.black : Colors.white38, padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                    onPressed: (!agreed || _busy) ? null : () async { Navigator.pop(ctx); await _activatePlan(name, amount, rate); },
-                    child: Text(agreed ? 'Confirm & Activate ' + _curr + amount.toStringAsFixed(0) + ' Plan' : 'Select "I Agree" to Continue', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14.5)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _ruleRow(String title, String body) {
-    return RichText(
-      text: TextSpan(
-        style: const TextStyle(fontSize: 12, color: Colors.white70, height: 1.35),
-        children: [
-          TextSpan(text: title + ' ', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          TextSpan(text: body),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _activatePlan(String tierName, double amount, double rate) async {
+                       Future<void> _activatePlan(String tierName, double amount, double rate) async {
     if (_walletBalance < amount) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Insufficient Available Wallet balance. Please deposit first.')));
       return;
     }
     setState(() => _busy = true);
     try {
-      await ApiService.post('/plan/activate', {'tier': tierName, 'principal': amount, 'daily_rate': rate});
+      final token = Supabase.instance.client.auth.currentSession?.accessToken ?? '';
+      final url = Uri.parse('https://' 'aurex-backend.abralmodon1' '.workers.dev/plan/activate');
+      final res = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
+        body: jsonEncode({'tier': tierName, 'principal': amount, 'daily_rate': rate}),
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode != 200 || data['ok'] != true) {
+        throw Exception(data['error'] ?? 'Failed to activate plan');
+      }
       await _loadData();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(backgroundColor: AppColors.emeraldMint, content: Text(tierName + ' Plan (' + _curr + amount.toStringAsFixed(0) + ') Activated!', style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold))));
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _cancelPlan(Map<String, dynamic> p) async {
+    final days = _elapsedDays(p);
+    final isMature = days >= 30;
+    final principal = double.tryParse((p['principal'] ?? p['amount'] ?? 0).toString()) ?? 0.0;
+    final refund = isMature ? principal : principal * 0.95;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.cardDark,
+        title: const Text('Cancel Active Plan?', style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(isMature
+            ? '30-Day term complete! 100% principal (' + _curr + refund.toStringAsFixed(2) + ') will be returned with 0% fee.'
+            : 'Early exit before Day 30 incurs a 5% fee. ' + _curr + refund.toStringAsFixed(2) + ' USDT will be refunded immediately to your Available Wallet.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep Plan')),
+          ElevatedButton(style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white), onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm Cancel')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+
+    setState(() => _busy = true);
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken ?? '';
+      final url = Uri.parse('https://' 'aurex-backend.abralmodon1' '.workers.dev/plan/cancel');
+      final res = await http.post(
+        url,
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token},
+        body: jsonEncode({'plan_id': p['id'], 'normal_cancel': isMature}),
+      );
+      final data = jsonDecode(res.body);
+      if (res.statusCode != 200 || data['ok'] != true) {
+        throw Exception(data['error'] ?? 'Failed to cancel plan');
+      }
+      await _loadData();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Plan cancelled. ' + _curr + refund.toStringAsFixed(2) + ' refunded to wallet.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
     final days = _elapsedDays(p);
     final isMature = days >= 30;
     final principal = double.tryParse((p['principal'] ?? p['amount'] ?? 0).toString()) ?? 0.0;
