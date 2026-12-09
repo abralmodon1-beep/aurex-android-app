@@ -20,6 +20,8 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
   Map<String, dynamic> _feeds = {};
   Map<String, String>? _depItem;
   Map<String, String>? _wdItem;
+  Map<String, String>? _buyItem;
+  Map<String, String>? _cancelItem;
 
   final Set<String> _usedNames = {};
   final Set<int> _usedIds = {};
@@ -94,6 +96,7 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
       }
     } catch (_) {}
   }
+
   String _flagFor(String raw) {
     final m = RegExp(r'[\u{1F1E6}-\u{1F1FF}]{2}', unicode: true).firstMatch(raw);
     if (m != null) return m.group(0)!;
@@ -106,7 +109,6 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     }
     return '🇵🇰';
   }
-
   String _pickCountry(Map<String, dynamic> cfg) {
     final samePct = (cfg['same_country_pct'] ?? 70) as num;
     final asiaPct = (cfg['asia_pct'] ?? 20) as num;
@@ -147,15 +149,15 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     return id;
   }
 
-  List<String> _pickTierAndAmount(Map<String, dynamic> cfg, bool isDeposit) {
-    final minA = ((cfg['min_amt'] ?? (isDeposit ? 50 : 20)) as num).toDouble();
-    final maxA = ((cfg['max_amt'] ?? (isDeposit ? 2500 : 1500)) as num).toDouble();
+  List<String> _pickTierAndAmount(Map<String, dynamic> cfg, double defMin, double defMax) {
+    final minA = ((cfg['min_amt'] ?? defMin) as num).toDouble();
+    final maxA = ((cfg['max_amt'] ?? defMax) as num).toDouble();
     final bPct = (cfg['basic_pct'] ?? 50) as num;
     final sPct = (cfg['silver_pct'] ?? 35) as num;
     final gPct = (cfg['gold_pct'] ?? 10) as num;
     final roll = _rng.nextInt(100);
 
-    String rank = 'Basic Vault';
+    String rank = 'Basic Plan';
     double low = minA, high = (maxA * 0.25).clamp(minA, maxA);
     if (roll >= bPct && roll < bPct + sPct) {
       rank = 'Silver VIP';
@@ -174,7 +176,7 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
     return [rank, val.toStringAsFixed(2)];
   }
 
-  Map<String, String> _makeEntry(String key, bool isDeposit) {
+  Map<String, String> _makeEntry(String key, double defMin, double defMax, {String defaultSub = 'TRC20'}) {
     final cfg = _feeds[key] is Map ? Map<String, dynamic>.from(_feeds[key]) : <String, dynamic>{};
     final manual = List<dynamic>.from(cfg['manual_items'] ?? []);
     if (cfg['mode'] == 'MANUAL' && manual.isNotEmpty) {
@@ -184,59 +186,103 @@ class _LivePayoutTickerCardState extends State<LivePayoutTickerCard> {
         'name': '${m['name'] ?? 'Usman R. (AX-4821)'}',
         'rank': '${m['rank'] ?? 'Silver VIP'}',
         'amt': '${m['amount'] ?? '250.00'}',
-        'net': '${m['network'] ?? 'TRC20'}',
+        'net': '${m['network'] ?? defaultSub}',
       };
     }
     final country = _pickCountry(cfg);
-    final tierAmt = _pickTierAndAmount(cfg, isDeposit);
+    final tierAmt = _pickTierAndAmount(cfg, defMin, defMax);
     return {
       'flag': _flagFor(country),
       'name': '${_uniqueName(country)} (AX-${_uniqueAxId()})',
       'rank': tierAmt[0],
       'amt': tierAmt[1],
-      'net': _rng.nextBool() ? 'TRC20' : 'BEP20',
+      'net': defaultSub == 'PLAN' ? tierAmt[0] : (_rng.nextBool() ? 'TRC20' : 'BEP20'),
     };
   }
 
   void _rotate() {
     if (!mounted) return;
     setState(() {
-      _depItem = _makeEntry('deposit', true);
-      _wdItem = _makeEntry('withdraw', false);
+      _depItem = _makeEntry('deposit', 50, 2500);
+      _wdItem = _makeEntry('withdraw', 20, 1500);
+      _buyItem = _makeEntry('plan_buy', 50, 5000, defaultSub: 'PLAN');
+      _cancelItem = _makeEntry('plan_cancel', 50, 1000, defaultSub: 'PLAN');
     });
   }
 
-  Widget _card(String title, Color accent, Map<String, String> item, String actionText) {
+  Widget _card(String title, Color accent, IconData icon, Map<String, String> item, String actionText) {
+    final amountStr = '\u0024${item['amt']} USDT';
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: AppColors.cardDark, borderRadius: BorderRadius.circular(18), border: Border.all(color: accent.withValues(alpha: 0.35))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Row(children: [Icon(Icons.bolt, color: accent, size: 18), const SizedBox(width: 6), Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold))]),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)), child: Text('● LIVE', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold))),
-        ]),
-        const SizedBox(height: 12),
-        Row(children: [
-          Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3), decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.cardBorder)), child: Text('${item['flag']}', style: const TextStyle(fontSize: 18))),
-          const SizedBox(width: 9),
-          Expanded(child: Text('${item['name']}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis)),
-          const SizedBox(width: 8),
-          Text('\$${item['amt']} USDT', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: accent)),
-        ]),
-        const SizedBox(height: 9),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [MemberRankBadge(rank: item['rank']!), Text('${item['net']} • $actionText', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary))]),
-      ]),
+      decoration: BoxDecoration(
+        color: AppColors.cardDark,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: accent, size: 18),
+                  const SizedBox(width: 6),
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: accent.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(10)),
+                child: Text('● LIVE', style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.bold)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(color: AppColors.bgNavy, borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.cardBorder)),
+                child: Text('${item['flag']}', style: const TextStyle(fontSize: 18)),
+              ),
+              const SizedBox(width: 9),
+              Expanded(child: Text('${item['name']}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis)),
+              const SizedBox(width: 8),
+              Text(amountStr, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: accent)),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              MemberRankBadge(rank: item['rank']!),
+              Text('${item['net']} • $actionText', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dep = _depItem ?? _makeEntry('deposit', true);
-    final wd = _wdItem ?? _makeEntry('withdraw', false);
-    return Column(children: [
-      _card('Live Vault Deposits Credited', AppColors.emeraldMint, dep, 'Credited 2m ago'),
-      const SizedBox(height: 12),
-      _card('Live Withdrawals Settled', AppColors.royalGold, wd, 'Settled 3m ago'),
-    ]);
+    final dep = _depItem ?? _makeEntry('deposit', 50, 2500);
+    final wd = _wdItem ?? _makeEntry('withdraw', 20, 1500);
+    final buy = _buyItem ?? _makeEntry('plan_buy', 50, 5000, defaultSub: 'PLAN');
+    final cancel = _cancelItem ?? _makeEntry('plan_cancel', 50, 1000, defaultSub: 'PLAN');
+
+    return Column(
+      children: [
+        _card('Live Deposits Credited', AppColors.emeraldMint, Icons.bolt, dep, 'Credited 2m ago'),
+        const SizedBox(height: 12),
+        _card('Live Withdrawals Settled', AppColors.royalGold, Icons.payments_outlined, wd, 'Settled 3m ago'),
+        const SizedBox(height: 12),
+        _card('Live Plans Activated', const Color(0xFF38BDF8), Icons.trending_up, buy, 'Activated 1m ago'),
+        const SizedBox(height: 12),
+        _card('Live Plan Early Exits', const Color(0xFFFB923C), Icons.swap_horiz, cancel, 'Refunded 4m ago'),
+      ],
+    );
   }
 }
